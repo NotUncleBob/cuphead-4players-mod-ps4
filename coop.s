@@ -1086,6 +1086,91 @@ restore_color:
     .byte 0x66, 0x90
     mov rsi, [r14+0x70]
     jmp refresh_chalice
+# Start runs for each controller, including mid-level joins.
+# Keep the shared material and menu setting for P1 and P2.
+.section .groundmat,"ax"
+    mov rbx, rax
+    mov rdi, rax
+    mov rsi, [r12+0x70]
+    call get_material_for_player
+.section .airmat,"ax"
+    mov rbx, rax
+    mov rdi, rax
+    mov rsi, [r14+0x70]
+    call get_material_for_player
+.section .groundgold,"ax"
+    mov rdi, [r12+0x70]
+    call filter_for_player
+.section .airgold,"ax"
+    mov rdi, [r14+0x70]
+    call filter_for_player
+.section .showchalice,"ax"
+    call remember_chalice
+.section .coop,"ax"
+get_material_for_player:
+    mov rcx, rsi
+    xor esi, esi
+    test rcx, rcx
+    je SharedMaterial
+    mov ecx, [rcx+0x80]
+    sub ecx, 2
+    cmp ecx, 1
+    ja SharedMaterial
+    jmp PrivateMaterial
+filter_for_player:
+    pxor xmm0, xmm0
+    test rdi, rdi
+    je .LuserFilter
+    cmp dword ptr [rdi+0x80], 2
+    je .Lplain
+    cmp dword ptr [rdi+0x80], 3
+    je .Lgold
+.LuserFilter:
+    cmp ebx, 3
+    jne .Lplain
+.Lgold:
+    mov eax, 0x3f800000
+    movd xmm0, eax
+.Lplain:
+    ret
+remember_chalice:
+    mov [r14+0x168], rax
+    mov rdi, rax
+    mov rsi, [r14+0x70]
+refresh_chalice:
+    # Apply the native parameter on activation or color restoration.
+    test rsi, rsi
+    je .LdoneGold
+    mov ecx, [rsi+0x80]
+    sub ecx, 2
+    cmp ecx, 1
+    ja .LdoneGold
+    test rdi, rdi
+    je .LdoneGold
+    cmp qword ptr [rdi+0x10], 0
+    je .LdoneGold
+    cmp byte ptr [rip+RecolorReady], 0
+    je .LdoneGold
+    cmp qword ptr [rip+RecolorName], 0
+    je .LdoneGold
+    push rcx
+    xor esi, esi
+    call PrivateMaterial
+    pop rcx
+    test rax, rax
+    je .LdoneGold
+    mov rdi, rax
+    mov rsi, [rip+RecolorName]
+    xor edx, edx
+    pxor xmm0, xmm0
+    test ecx, ecx
+    je MaterialFloat
+    mov eax, 0x3f800000
+    movd xmm0, eax
+    jmp MaterialFloat
+.LdoneGold:
+    ret
+
 # Helpers for controller input, respawns and slot selection.
 .section .survive,"ax"
 .Lstarting:
