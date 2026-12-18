@@ -2360,6 +2360,15 @@ shop_options:
 map_dispatch:
     push rbx
     call MapCanMove
+    mov rdi, [rbx+0x60]
+    test rdi, rdi
+    je .LmapReturn
+    cmp dword ptr [rdi+0x68], 2
+    jb .LnativeMapTick
+    movzx esi, al
+    call cache_map_point
+    jmp .LmapReturn
+.LnativeMapTick:
     test al, al
     je .LmapReturn
     mov rdi, [rbx+0x60]
@@ -3261,5 +3270,260 @@ world_point:
     ret
 .LnoPoint:
     xor eax, eax
+    pop rbx
+    ret
+
+
+.section .checknear,"ax"
+    call map_near
+.section .firstnear,"ax"
+    call map_near
+.section .againnear,"ax"
+    call map_near
+.section .anynear,"ax"
+    call map_near
+.section .hostnear,"ax"
+    call map_near
+.section .anypress,"ax"
+    call map_press
+.section .hostpress,"ax"
+    call map_press
+.section .roster,"ax"
+# Never add a third index to the native two-entry prompt, door or save
+# arrays. Cache only signed numeric positions in alignment padding after
+# Map.CurrentState and P1.hideInteractionPrompts. No managed pointers.
+cache_map_point:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r15d, esi
+    mov r14, rdi
+    mov r13d, [rdi+0x68]
+    cmp r13d, 3
+    ja .LcacheEnd
+    cmp r13d, 2
+    jb .LcacheEnd
+    call map_host
+    test rax, rax
+    je .LcacheEnd
+    mov rbx, rax
+    mov r12, rdx
+    mov ecx, r13d
+    mov eax, 1
+    shl eax, cl
+    mov r13d, eax
+    not al
+    and [rbx+0x91], al
+    test r15d, r15d
+    je .LcacheEnd
+    test [rbx+0x6e], r13b
+    je .LcacheEnd
+    test [rbx+0x6f], r13b
+    je .LcacheEnd
+    cmp dword ptr [r14+0x64], 0
+    jne .LcacheEnd
+    cmp byte ptr [r14+0x6c], 0
+    jne .LcacheEnd
+    cmp byte ptr [r14+0x90], 0
+    jne .LcacheEnd
+    # Release the join key before this controller can activate a door.
+    test [rbx+0x92], r13b
+    jne .LcachePosition
+    xor edi, edi
+    mov esi, [r14+0x68]
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LcacheEnd
+    mov rdi, rax
+    mov esi, 2
+    xor edx, edx
+    call MappedButton
+    test al, al
+    jne .LcacheEnd
+    or [rbx+0x92], r13b
+.LcachePosition:
+    mov rdi, r14
+    call world_point
+    test eax, eax
+    je .LcacheEnd
+    cvtps2dq xmm0, xmm0
+    packssdw xmm0, xmm0
+    movd eax, xmm0
+    cmp r13d, 4
+    jne .LcacheLast
+    mov [r12+0x8c], eax
+    jmp .LcacheValid
+.LcacheLast:
+    mov [rbx+0x94], eax
+.LcacheValid:
+    or [rbx+0x91], r13b
+.LcacheEnd:
+    mov eax, r15d
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+map_host:
+    push rbx
+    xor edi, edi
+    xor esi, esi
+    call CurrentMap
+    pop rbx
+    test rax, rax
+    je .LnoMapHost
+    mov rdx, rax
+    cmp dword ptr [rdx+0x88], 1
+    jne .LnoMapHost
+    mov rax, [rdx+0x90]
+    test rax, rax
+    je .LnoMapHost
+    cmp dword ptr [rax+0x18], 2
+    jne .LnoMapHost
+    mov rax, [rax+0x20]
+    test rax, rax
+    je .LnoMapHost
+    cmp qword ptr [rax+0x10], 0
+    je .LnoMapHost
+    cmp dword ptr [rax+0x68], 0
+    jne .LnoMapHost
+    ret
+.LnoMapHost:
+    xor eax, eax
+    ret
+
+.section .menu,"ax"
+# Preserve the P2-only and simultaneous P1+P2 rules. A regular interaction
+# may use the first dialogue entry for a nearby extra player.
+map_near:
+    test esi, esi
+    jne NativeNear
+    push rbx
+    mov rbx, rdi
+    call NativeNear
+    test al, al
+    jne .LnearEnd
+    mov rdi, rbx
+    call near_partners
+    test eax, eax
+    setne al
+.LnearEnd:
+    pop rbx
+    ret
+
+# RBX is the entity in AbstractMapInteractiveEntity.Update. If the shared
+# prompt is visible because of another player, check the actual initiator.
+map_press:
+    push r12
+    call Pressed
+    test al, al
+    je .LtryPartner
+    mov rdi, rbx
+    xor esi, esi
+    xor edx, edx
+    call NativeNear
+    test al, al
+    jne .LpressEnd
+.LtryPartner:
+    mov rdi, rbx
+    call near_partners
+    mov r12d, eax
+    test r12b, 4
+    je .LtryFourth
+    mov esi, 2
+    call partner_confirm
+    test al, al
+    jne .LpressEnd
+.LtryFourth:
+    xor eax, eax
+    test r12b, 8
+    je .LpressEnd
+    mov esi, 3
+    call partner_confirm
+.LpressEnd:
+    pop r12
+    ret
+partner_confirm:
+    push rbx
+    xor edi, edi
+    xor edx, edx
+    call GetPlayerInput
+    pop rbx
+    test rax, rax
+    je .LnoPartner
+    mov rdi, rax
+    mov esi, 13
+    xor edx, edx
+    jmp Pressed
+.LnoPartner:
+    xor eax, eax
+    ret
+
+# Match PlayerWithinDistance: use world position plus interactionPoint
+# and the radius configured on the entity. Read both positions once.
+near_partners:
+    cmp dword ptr [rdi+0x70], 0
+    je .LordinaryDoor
+    cmp dword ptr [rdi+0x70], 2
+    jne .LnoPartner
+.LordinaryDoor:
+    push rbx
+    push r14
+    push r15
+    mov rbx, rdi
+    call map_host
+    test rax, rax
+    je .LnoneNear
+    movzx r14d, byte ptr [rax+0x91]
+    and r14b, [rax+0x6e]
+    and r14b, [rax+0x6f]
+    and r14b, 12
+    je .LnoneNear
+    mov r15d, [rax+0x94]
+    shl r15, 32
+    mov eax, [rdx+0x8c]
+    or r15, rax
+    mov rdi, rbx
+    call world_point
+    test eax, eax
+    je .LnoneNear
+    movq xmm1, [rbx+0x74]
+    addps xmm0, xmm1
+    movlhps xmm0, xmm0
+    movq xmm1, r15
+    punpcklwd xmm1, xmm1
+    psrad xmm1, 16
+    cvtdq2ps xmm1, xmm1
+    subps xmm1, xmm0
+    mulps xmm1, xmm1
+    movaps xmm2, xmm1
+    shufps xmm2, xmm2, 0xb1
+    addps xmm1, xmm2
+    movss xmm0, [rbx+0x7c]
+    xorps xmm2, xmm2
+    ucomiss xmm0, xmm2
+    jbe .LnoneNear
+    mulss xmm0, xmm0
+    shufps xmm0, xmm0, 0
+    cmpleps xmm1, xmm0
+    movmskps eax, xmm1
+    mov edx, eax
+    and eax, 1
+    and edx, 4
+    shl eax, 2
+    add edx, edx
+    or eax, edx
+    and eax, r14d
+    jmp .LnearBack
+.LnoneNear:
+    xor eax, eax
+.LnearBack:
+    pop r15
+    pop r14
     pop rbx
     ret

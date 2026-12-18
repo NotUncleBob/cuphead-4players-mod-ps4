@@ -1,3 +1,4 @@
+NativeNear = 0x25c360;
 GhostContact = 0x6e1760;
 OriginalKey = 0x26b280;
 SetSelection = 0x7810a0;
@@ -189,6 +190,13 @@ SECTIONS {
   .recheck 0x2302ce : { *(.recheck) }
   .battle 0x239a81 : { *(.battle) }
   .advance 0x23a432 : { *(.advance) }
+  .anynear 0x25c10b : { *(.anynear) }
+  .anypress 0x25c186 : { *(.anypress) }
+  .hostnear 0x25c279 : { *(.hostnear) }
+  .hostpress 0x25c2f0 : { *(.hostpress) }
+  .checknear 0x25c86b : { *(.checknear) }
+  .firstnear 0x25c908 : { *(.firstnear) }
+  .againnear 0x25c926 : { *(.againnear) }
   .key 0x26b3ec : { *(.key) }
   .shopkeys 0x2885a3 : { *(.shopkeys) }
   .coop 0x2b9810 : { *(.coop) }

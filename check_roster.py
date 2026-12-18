@@ -107,6 +107,8 @@ def service(uc,pc,size,label):
     if label=='MaterialFloat':
         events.append(('material',a,r('xmm0') & 0xffffffff))
         return finish()
+    if label=='NativeNear':
+        return finish(b in native_near)
     if label=='CurrentMap':return finish(D)
     if label=='NewMapInit':return finish(D+0xa00)
     if label=='GetTransform':return finish(a)
@@ -191,7 +193,7 @@ def service(uc,pc,size,label):
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
 points={}
-for label in ('GhostContact','PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('NativeNear','GhostContact','PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -570,3 +572,70 @@ for survivor in (2,3):
             rescues+=1
 points.clear()
 print('PASS',rescues,'last survivor ghost checks, dash window, distance, interruption, target and duplicate guards')
+
+def check_map_setup():
+    global native_near,points
+    reset()
+    native_near=set()
+    put(A+0x18,2)
+    put(D+0x88,1,4)
+    put(D+0x90,A)
+    put(H+0x70,2,4)
+    m.mem_write(H+0x74,struct.pack('<fff',8,-12,32))
+    for i,actor_ptr in enumerate(players):
+        put(actor_ptr+0x64,0,4)
+        put(actor_ptr+0x68,i,4)
+        put(actor_ptr+0x6c,0,4)
+        put(actor_ptr+0x90,0,8)
+    put(players[0]+0x6e,0x0c0c,2)
+    points={H:(-128,160),players[2]:(-120,148),players[3]:(-80,148)}
+
+def cache_point(i,allowed=True):
+    assert invoke('cache_map_point',rdi=players[i],rsi=int(allowed))==int(allowed)
+
+def door_key(i):
+    edges.clear()
+    edges.add((i,13))
+    return bool(invoke('map_press',rbx=H,rdi=pads[0],rsi=13))
+
+check_map_setup()
+initial=bytes(m.mem_read(A,0x40))
+held={(2,2)}
+cache_point(2)
+assert not invoke('map_near',rdi=H,rsi=0) and not door_key(2)
+held.clear()
+cache_point(2)
+cache_point(3)
+assert invoke('map_near',rdi=H,rsi=0) and door_key(2) and not door_key(3)
+assert not door_key(0)
+native_near={0}
+assert door_key(0) and not door_key(3)
+native_near.clear()
+for flag in (0x64,0x6c,0x90):
+    put(players[2]+flag,1,1)
+    cache_point(2)
+    assert not door_key(2)
+    put(players[2]+flag,0,1)
+cache_point(2,False)
+assert not door_key(2)
+assert bytes(m.mem_read(A,0x40))==initial and get(D+0x88,4)==1
+cases=0
+for rule,i,j,local,near in itertools.product(range(4),(2,3),(2,3),(False,True),(False,True)):
+    check_map_setup()
+    put(H+0x70,rule,4)
+    if local:native_near.add(0)
+    points[players[i]]=(-120,180 if near else 181)
+    points[players[5-i]]=(0,0)
+    cache_point(2)
+    cache_point(3)
+    extra=rule in (0,2) and near
+    assert bool(invoke('map_near',rdi=H,rsi=0))==(local or extra)
+    assert door_key(j)==(extra and i==j)
+    assert door_key(0)==local
+    assert not invoke('map_near',rdi=H,rsi=1)
+    native_near.add(1)
+    assert invoke('map_near',rdi=H,rsi=1)
+    put(D+0x88,4,4)
+    assert not door_key(j)
+    cases+=1
+print('PASS',cases,'map activation cases, independent distance and X, join key, prompt, state and native-only rules')
