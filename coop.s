@@ -4021,3 +4021,73 @@ world_down_tail:
     test al, al
     jne WorldDownApply
     jmp WorldDownContinue
+
+# ShopScene closes after each active native panel has requested exit.
+# Read the same edge from either extra pad at each panel's cancel site.
+# No substitution for selection, buying, inventory, or re-entry.
+.section .shop_back,"ax"
+    call shop_back
+.section .modal,"ax"
+shop_back:
+    push rbx
+    push r12
+    push r13
+    mov ebx, esi
+    call Pressed
+    test al, al
+    jne .LshopBackReturn
+    cmp ebx, 14
+    jne .LshopBackNone
+    cmp dword ptr [r15+0x108], 1
+    jne .LshopBackNone
+    cmp byte ptr [r15+0x138], 0
+    jne .LshopBackNone
+    xor edi, edi
+    xor esi, esi
+    call Interrupting
+    test al, al
+    jne .LshopBackNone
+    mov rax, [rip+ManagerType]
+    test rax, rax
+    je .LshopBackNone
+    mov rax, [rax+0xa0]
+    test rax, rax
+    je .LshopBackNone
+    movzx r12d, byte ptr [rax+0x2d]
+    and r12d, 12
+    je .LshopBackNone
+    mov ebx, 2
+.LshopBackRead:
+    bt r12d, ebx
+    jnc .LshopBackNext
+    xor edi, edi
+    mov esi, ebx
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LshopBackNext
+    mov r13, rax
+    mov rdi, [rax+0x38]
+    test rdi, rdi
+    je .LshopBackNext
+    xor esi, esi
+    call JoystickCount
+    test eax, eax
+    jle .LshopBackNext
+    mov rdi, r13
+    mov esi, 14
+    xor edx, edx
+    call Pressed
+    test al, al
+    jne .LshopBackReturn
+.LshopBackNext:
+    inc ebx
+    cmp ebx, 4
+    jb .LshopBackRead
+.LshopBackNone:
+    xor eax, eax
+.LshopBackReturn:
+    pop r13
+    pop r12
+    pop rbx
+    ret

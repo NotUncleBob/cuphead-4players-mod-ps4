@@ -1,3 +1,4 @@
+
 WorldUpLoop = 0x7833ce;
 WorldUpApply = 0x783414;
 WorldUpContinue = 0x78346c;
@@ -236,6 +237,7 @@ SECTIONS {
   .world_open 0x26b1e3 : { *(.world_open) }
   .key 0x26b3ec : { *(.key) }
   .shopkeys 0x2885a3 : { *(.shopkeys) }
+  .shop_back 0x2887f1 : { *(.shop_back) }
   .coop 0x2b9810 : { *(.coop) }
   .roster 0x2ba610 : { *(.roster) }
   .modal 0x2bc560 : { *(.modal) }

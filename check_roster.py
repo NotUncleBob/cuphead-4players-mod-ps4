@@ -866,3 +866,41 @@ for i in (2,3):
     edges={(i,8)}
     assert not invoke('world_pause_key',rdi=H,rsi=8)
 print('PASS map pause, resume, selection and confirmation, no held repeats or missing-player input')
+
+# Each native panel observes the same edge. No inventory changes or
+# movement for absent controllers, preview buttons, or purchase input.
+cases=0
+for mask_value, key_owner, panel in itertools.product((0,4,8,12),range(4),(0,1)):
+    reset(bool(panel))
+    shop=D+0x700
+    put(shop+0x108,1,4)
+    put(shop+0x50,panel,4)
+    put(P+0x2d,mask_value | 0xf1,1)
+    before=bytes(m.mem_read(D,0x1000))
+    def shop_read(action=14):
+        return bool(invoke('shop_back',rdi=pads[panel],rsi=action,r15=shop))
+    edges={(key_owner,14)}
+    expected=panel==key_owner or bool(mask_value & (1<<key_owner))
+    assert shop_read()==expected
+    connected.discard(key_owner)
+    assert shop_read()==(panel==key_owner)
+    connected.add(key_owner)
+    blocked=True
+    assert shop_read()==(panel==key_owner)
+    blocked=False
+    put(shop+0x108,2,4)
+    assert shop_read()==(panel==key_owner)
+    put(shop+0x108,1,4)
+    put(shop+0x138,1,1)
+    assert shop_read()==(panel==key_owner)
+    put(shop+0x138,0,1)
+    edges={(key_owner,13)}
+    assert not shop_read()
+    assert shop_read(13)==(panel==key_owner)
+    held={(key_owner,14)}
+    edges=set()
+    assert not shop_read()
+    assert bytes(m.mem_read(D,0x1000))==before
+    assert get(P+0x2d,1)==mask_value | 0xf1
+    cases+=1
+print('PASS',cases,'shop exit cases across two panels, including disconnection and purchase isolation')
