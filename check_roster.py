@@ -1178,7 +1178,7 @@ def check_ground(points, members, swapped, level_type=0):
             heights = [-238, 30, 170] if size == 3 else [-238, 170, 33, -183]
         elif round(rear[0], 1) == -604.3:
             expected = ([-723.95, -484.65, -245.35] if size == 3 else
-                        [-604.3, -365, -484.65, -245.35])
+                        [-532.51, -293.21, -484.65, -245.35])
         row = [actual[i] for i in slots]
         assert all(abs(x - want) < 0.001 and y == height
                    for (x, y), want, height in zip(row, expected, heights)), (points, row, expected)
@@ -1249,6 +1249,7 @@ print("PASS 12 native start fallbacks including flight, disabled co-op and inval
 deck_points = [struct.unpack("<ff", struct.pack("<ff", x, -171.6))
                for x in (-365, -604.3, -604.3)]
 deck_cases = 0
+landing_cases = 0
 for movement in ((565, -118), (477, -95), (80, 14), (-6, 10), (0, -100), (870, -102)):
     dx, dy = movement
     for members, swapped in itertools.product((5, 9, 7, 11, 13, 15), (0, 1)):
@@ -1261,7 +1262,21 @@ for movement in ((565, -118), (477, -95), (80, 14), (-6, 10), (0, -100), (870, -
                 "Moving deck", movement, members, index, actual, target)
         positions = [x + (dx if i < 2 else 0) for i, (x, _) in after.items()]
         assert all(-764 + dx + 30 < x < -190 + dx - 30 for x in positions)
-        assert min(b - a for a, b in itertools.pairwise(sorted(positions))) > 119
+        if members == 15:
+            # The native pair travels with the wing while the two join
+            # effects finish. Test the observed drift and nearby values.
+            assert min(b - a for a, b in itertools.pairwise(sorted(positions))) > 47
+            for drift in (52, 62, 72, 82, 92):
+                landing = [after[i][0] + (dx if i < 2 else -drift)
+                           for i in (3, 1, 2, 0)]
+                gaps = [b - a for a, b in itertools.pairwise(landing)]
+                assert min(gaps) > 98 and max(gaps) < 141, (drift, landing, gaps)
+                assert -764 + dx + 50 < landing[0] < landing[-1] < -190 + dx - 50
+                if drift == 72:
+                    assert max(gaps) - min(gaps) < 1
+                landing_cases += 1
+        else:
+            assert min(b - a for a, b in itertools.pairwise(sorted(positions))) > 119
         deck_cases += 1
 for members, late in ((1, 12), (3, 12), (5, 8), (9, 4), (7, 8), (11, 4)):
     live = enter_ground(deck_points, members, 0, late=late, motion=(565, -118))
@@ -1270,3 +1285,5 @@ for members, late in ((1, 12), (3, 12), (5, 8), (9, 4), (7, 8), (11, 4)):
             assert live[i] == (1, 2)
     deck_cases += 1
 print("PASS", deck_cases, "moving deck cases with translated XY, missing P2 and late arrivals")
+assert landing_cases == 60
+print("PASS", landing_cases, "four-player landings with estimated wing travel during the join effect")

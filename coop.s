@@ -4275,14 +4275,16 @@ ground_position:
     jne .LgroundReturn
     subss xmm2, xmm3
     # Two or three riders use whole strides from the front. With four,
-    # P3 and P4 are half a stride behind P1 and P2 respectively.
+    # the native pair rides the wing while the join effects finish.
+    # Lead both contacts by 0.30 strides (estimated from a console capture)
+    # to land half a stride behind P1 and P2. Keep the native pair fixed.
     mov eax, r9d
     dec eax
     sub eax, r8d
     cvtsi2ss xmm4, eax
     cmp r9d, 4
     jne .LdeckOffset
-    subss xmm4, dword ptr [rip+.LoneAndHalf]
+    subss xmm4, dword ptr [rip+.LdeckJoinBias]
 .LdeckOffset:
     mulss xmm4, xmm2
     subss xmm0, xmm4
@@ -4332,5 +4334,5 @@ ground_position:
 .LcloudFour:    .float -230, -238, 35, 170, -175, 33, 90, -183
 .LashtrayShift: .float 118
 .LhiveAboveP1:  .float -405, 160
-.LoneAndHalf:   .float 1.5
+.LdeckJoinBias: .float 1.8
 .LhalfStride:   .float 0.5
