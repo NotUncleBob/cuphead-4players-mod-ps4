@@ -2430,7 +2430,98 @@ map_dispatch:
     pop rbx
     ret
 
-# Keep map doors, camera targets and save positions on the two native slots.
+# The original camera has just read P1's world position. Its next
+# branch consumes ZF: clear for the native pair, set for a final center.
+.section .mapfocus,"ax"
+    call map_camera_center
+.section .coop,"ax"
+.global map_camera_center
+map_camera_center:
+    movq xmm0, [rbp-0x38]
+    test byte ptr [rbx+0x93], 12
+    je .LcameraNative
+    push r14
+    sub rsp, 32
+    movq [rsp], xmm0
+    call map_host
+    movq xmm0, [rsp]
+    cmp rax, rbx
+    jne .LcameraFallback
+    movzx r14d, byte ptr [rbx+0x93]
+    and r14b, [rbx+0x6e]
+    and r14b, [rbx+0x6f]
+    and r14d, 12
+    je .LcameraFallback
+    mov eax, [rdx+0x8c]
+    mov [rsp+8], eax
+    mov eax, [rbx+0x94]
+    mov [rsp+12], eax
+    movaps xmm1, xmm0
+    test r12b, r12b
+    je .LcameraExtras
+    mov rax, [rdx+0x90]
+    mov rdi, [rax+0x28]
+    test rdi, rdi
+    je .LcameraSingle
+    cmp qword ptr [rdi+0x10], 0
+    je .LcameraSingle
+    call world_point
+    test eax, eax
+    je .LcameraSingle
+    movaps xmm1, xmm0
+    movq xmm0, [rsp]
+    minps xmm0, xmm1
+    movq xmm2, [rsp]
+    maxps xmm1, xmm2
+    jmp .LcameraExtras
+.LcameraSingle:
+    movq xmm0, [rsp]
+    movaps xmm1, xmm0
+.LcameraExtras:
+    movq xmm2, [rsp+8]
+    call decode_map_points
+    test r14b, 4
+    je .LcameraFourth
+    minps xmm0, xmm2
+    maxps xmm1, xmm2
+.LcameraFourth:
+    test r14b, 8
+    je .LcameraMidpoint
+    movhlps xmm2, xmm2
+    minps xmm0, xmm2
+    maxps xmm1, xmm2
+.LcameraMidpoint:
+    addps xmm0, xmm1
+    mov eax, 0x3f000000
+    movd xmm1, eax
+    shufps xmm1, xmm1, 0
+    mulps xmm0, xmm1
+    movq xmm0, xmm0
+    add rsp, 32
+    pop r14
+    xor eax, eax
+    ret
+.LcameraFallback:
+    add rsp, 32
+    pop r14
+.LcameraNative:
+    test r12b, r12b
+    ret
+
+# The five maps use small world coordinates. Retain seven fractional
+# bits for smooth panning and precise distance checks without pointers.
+decode_map_points:
+    punpcklwd xmm2, xmm2
+    psrad xmm2, 16
+    cvtdq2ps xmm2, xmm2
+    mov eax, 0x3c000000
+    movd xmm3, eax
+    shufps xmm3, xmm3, 0
+    mulps xmm2, xmm3
+    ret
+
+.section .roster,"ax"
+# Map doors and save data still use the two original slots.
 # P1's two padding bytes hold scene-local presence and input setup flags.
 .global map_update
 map_update:
@@ -3383,11 +3474,33 @@ cache_map_point:
     mov r13d, eax
     not al
     and [rbx+0x91], al
-    test r15d, r15d
-    je .LcacheEnd
+    and [rbx+0x93], al
     test [rbx+0x6e], r13b
     je .LcacheEnd
     test [rbx+0x6f], r13b
+    je .LcacheEnd
+    # A held join key, a ladder or a hidden prompt does not remove a
+    # player from the camera. Only the interaction mask depends on them.
+    mov rdi, r14
+    call world_point
+    test eax, eax
+    je .LcacheEnd
+    mov eax, 0x43000000
+    movd xmm1, eax
+    shufps xmm1, xmm1, 0
+    mulps xmm0, xmm1
+    cvtps2dq xmm0, xmm0
+    packssdw xmm0, xmm0
+    movd eax, xmm0
+    cmp r13d, 4
+    jne .LcacheLast
+    mov [r12+0x8c], eax
+    jmp .LcacheValid
+.LcacheLast:
+    mov [rbx+0x94], eax
+.LcacheValid:
+    or [rbx+0x93], r13b
+    test r15d, r15d
     je .LcacheEnd
     cmp dword ptr [r14+0x64], 0
     jne .LcacheEnd
@@ -3412,20 +3525,6 @@ cache_map_point:
     jne .LcacheEnd
     or [rbx+0x92], r13b
 .LcachePosition:
-    mov rdi, r14
-    call world_point
-    test eax, eax
-    je .LcacheEnd
-    cvtps2dq xmm0, xmm0
-    packssdw xmm0, xmm0
-    movd eax, xmm0
-    cmp r13d, 4
-    jne .LcacheLast
-    mov [r12+0x8c], eax
-    jmp .LcacheValid
-.LcacheLast:
-    mov [rbx+0x94], eax
-.LcacheValid:
     or [rbx+0x91], r13b
 .LcacheEnd:
     mov eax, r15d
@@ -3562,10 +3661,9 @@ near_partners:
     movq xmm1, [rbx+0x74]
     addps xmm0, xmm1
     movlhps xmm0, xmm0
-    movq xmm1, r15
-    punpcklwd xmm1, xmm1
-    psrad xmm1, 16
-    cvtdq2ps xmm1, xmm1
+    movq xmm2, r15
+    call decode_map_points
+    movaps xmm1, xmm2
     subps xmm1, xmm0
     mulps xmm1, xmm1
     movaps xmm2, xmm1

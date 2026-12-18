@@ -676,6 +676,66 @@ for rule,i,j,local,near in itertools.product(range(4),(2,3),(2,3),(False,True),(
     cases+=1
 print('PASS',cases,'map activation cases, independent distance and X, join key, prompt, state and native-only rules')
 
+def camera_center(second):
+    base = 0x32f0008 + 0x8000
+    m.mem_write(base - 0x38, struct.pack('<ff', *points[players[0]]))
+    invoke('map_camera_center', rbx=players[0], r12=int(second))
+    ready = bool(r('eflags') & 64)
+    xy = struct.unpack('<ff', (r('xmm0') & ((1 << 64) - 1)).to_bytes(8, 'little'))
+    return ready, xy
+
+camera_cases = 0
+for second, extras, axis, sign, blocked_slot in itertools.product(
+        (False, True), (0, 4, 8, 12), (0, 1), (-1, 1), (None, 2, 3)):
+    check_map_setup()
+    activate(1, second)
+    put(players[0]+0x6e, extras, 1)
+    points[players[0]] = (5.75, -0.375)
+    points[players[1]] = (5.5, -0.25)
+    for index in (2, 3):
+        point = [5.625, -0.5]
+        point[axis] = sign * (-8.625 if index == 2 else 11.125)
+        points[players[index]] = tuple(point)
+        cache_point(index, index != blocked_slot)
+    snapshot = bytes(m.mem_read(A, 0x40))
+    ready, xy = camera_center(second)
+    assert ready == (not second or bool(extras))
+    selected = [points[players[0]]]
+    if extras:
+        if second:
+            selected.append(points[players[1]])
+        selected.extend(points[players[i]] for i in (2, 3) if extras & (1 << i))
+    assert xy == tuple((max(v)+min(v))/2 for v in zip(*selected)), (selected, xy)
+    assert bytes(m.mem_read(A, 0x40)) == snapshot
+    camera_cases += 1
+
+check_map_setup()
+points[players[0]] = (-0.125, 2.5)
+points[players[3]] = (1.875, -4.75)
+held = {(3, 2)}
+cache_point(3)
+assert camera_center(False) == (True, (0.875, -1.125))
+assert get(players[0]+0x91, 1) == 0
+for flag in (0x6e, 0x6f, 0x93):
+    put(players[0]+flag, 0, 1)
+    assert camera_center(False) == (True, points[players[0]])
+    put(players[0]+flag, 8, 1)
+put(D+0x88, 2, 4)
+assert camera_center(True) == (False, points[players[0]])
+put(D+0x88, 1, 4)
+held.clear()
+for step in range(512):
+    points[players[3]] = (-2+step/128, -3.25)
+    cache_point(3)
+    assert camera_center(False)[1] == ((-2.125+step/128)/2, -0.375)
+points[H] = (-8, 12)
+m.mem_write(H+0x7c, struct.pack('<f', 0.625))
+for x in (0.625, 0.64):
+    points[players[3]] = (x, 0)
+    cache_point(3)
+    assert door_key(3) == (x == 0.625)
+print('PASS', camera_cases, 'map camera configurations, 512 smooth steps, held join, inactive slots and fractional prompts')
+
 # Revive P1 first, middle and last, with all three possible teammates.
 sequences=0
 for rescuer in (2,3):

@@ -240,6 +240,7 @@ SECTIONS {
   .key 0x26b3ec : { *(.key) }
   .shopkeys 0x2885a3 : { *(.shopkeys) }
   .shop_back 0x2887f1 : { *(.shop_back) }
+  .mapfocus 0x2ad040 : { *(.mapfocus) }
   .coop 0x2b9810 : { *(.coop) }
   .roster 0x2ba610 : { *(.roster) }
   .modal 0x2bc560 : { *(.modal) }
