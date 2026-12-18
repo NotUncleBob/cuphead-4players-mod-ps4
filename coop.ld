@@ -1,3 +1,9 @@
+WorldUpLoop = 0x7833ce;
+WorldUpApply = 0x783414;
+WorldUpContinue = 0x78346c;
+WorldDownLoop = 0x783495;
+WorldDownApply = 0x7834de;
+WorldDownContinue = 0x782e75;
 CoinSecond = 0x23e393;
 CoinDistance = 0x23e448;
 CoinReturn = 0x23e0c5;
@@ -227,6 +233,7 @@ SECTIONS {
   .againnear 0x25c926 : { *(.againnear) }
   .prompttarget 0x25d72f : { *(.prompttarget) }
   .popup_press0 0x261577 : { *(.popup_press0) }
+  .world_open 0x26b1e3 : { *(.world_open) }
   .key 0x26b3ec : { *(.key) }
   .shopkeys 0x2885a3 : { *(.shopkeys) }
   .coop 0x2b9810 : { *(.coop) }
@@ -295,9 +302,12 @@ SECTIONS {
   .refresh 0x77acdb : { *(.refresh) }
   .card 0x77bda7 : { *(.card) }
   .pausekeys 0x782e84 : { *(.pausekeys) }
+  .world_resume 0x78304f : { *(.world_resume) }
   .cancelkey 0x783062 : { *(.cancelkey) }
   .accepttwo 0x783254 : { *(.accepttwo) }
   .acceptone 0x7832eb : { *(.acceptone) }
+  .world_up 0x783405 : { *(.world_up) }
+  .world_down 0x7834cc : { *(.world_down) }
   .pit 0x785583 : { *(.pit) }
   .groundmat 0x788d0c : { *(.groundmat) }
   .groundgold 0x788da1 : { *(.groundgold) }

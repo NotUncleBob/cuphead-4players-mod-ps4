@@ -98,7 +98,7 @@ def invoke(name,**values):
 def service(uc,pc,size,label):
     assert r('rsp')%16==8,(hex(pc),label)
     a,b,c=r('rdi'),r('rsi'),r('rdx')
-    if label=='OriginalKey':return finish(False)
+    if label=='OriginalKey':return finish(any((i,b) in edges for i in (0,1)))
     if label=='SetSelection':
         assert a==H
         put(a+0x98,b,4)
@@ -816,3 +816,53 @@ for i,scene in itertools.product((2,3),('level','map')):
         else:put(players[0]+0x6e,12,1)
         cases+=1
 print('PASS',cases,'options, all four native direction branches, accept, cancel, interruptions and inactive players')
+
+for branch, step in itertools.product(('Up','Down'), ('Loop','Apply','Continue')):
+    label='World'+branch+step
+    pc=symbols[label]
+    m.hook_add(UC_HOOK_CODE,menu_exit,user_data=label,begin=pc,end=pc)
+
+def world_loop(branch,index,expected):
+    events.clear()
+    put(B+0x18,2,4)
+    sp=0x32f0000
+    w('rsp',sp)
+    w('r12',B)
+    w('r13',index)
+    m.emu_start(symbols['world_'+branch.lower()+'_tail'],STOP,count=3000)
+    assert r('rsp')==sp and r('r13')==index+1
+    assert events==['World'+branch+expected],(branch,events,expected)
+
+for i in (2,3):
+    check_map_setup()
+    put(D+0x10,1)
+    put(players[0]+0x92,1<<i,1)
+    for state in (1,4):
+        put(D+0x88,state,4)
+        for button in (8,15,13,14):
+            key='world_pause_key' if button in (8,15) else 'menu_button'
+            for owner in (0,1,i,5-i):
+                edges={(owner,button)}
+                assert bool(invoke(key,rdi=H,rsi=button))==(owner!=5-i)
+            edges={(i,button)}
+            blocked=True
+            assert not invoke(key,rdi=H,rsi=button)
+            blocked=False
+            if button in (13,14):
+                assert not invoke('world_pause_key',rdi=H,rsi=button)
+        for direction,button in (('Up',16),('Down',19)):
+            edges={(i,button)}
+            world_loop(direction,0,'Loop')
+            world_loop(direction,1,'Apply')
+            blocked=True
+            world_loop(direction,1,'Continue')
+            blocked=False
+            edges={(5-i,button)}
+            world_loop(direction,1,'Continue')
+            edges=set()
+            held={(i,button)}
+            world_loop(direction,1,'Continue')
+    put(D+0x10,0)
+    edges={(i,8)}
+    assert not invoke('world_pause_key',rdi=H,rsi=8)
+print('PASS map pause, resume, selection and confirmation, no held repeats or missing-player input')

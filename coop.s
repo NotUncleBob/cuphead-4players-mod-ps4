@@ -3110,6 +3110,12 @@ menu_button:
     jne .LmenuButtonEnd
     mov esi, 3
     call try_pause
+    test al, al
+    jne .LmenuButtonEnd
+    mov esi, ebx
+    xor edx, edx
+    pop rbx
+    jmp map_panel_button
 .LmenuButtonEnd:
     pop rbx
     ret
@@ -3959,3 +3965,59 @@ coin_owner:
     # identical to MapCoin, and let ApplyLevelCoins credit both wallets.
     mov esi, 0x7ffffffe
     jmp CoinCollect
+
+# The map uses the level pause interface, but its player controllers
+# belong to the map. Check the native input first and keep CanPause.
+.section .world_open,"ax"
+    call world_pause_key
+.section .world_resume,"ax"
+    call world_pause_key
+.section .modal,"ax"
+world_pause_key:
+    push rbx
+    mov ebx, esi
+    call OriginalKey
+    test al, al
+    jne .LworldReturn
+    cmp ebx, 8
+    je .LworldRead
+    cmp ebx, 15
+    jne .LworldReturn
+.LworldRead:
+    mov esi, ebx
+    xor edx, edx
+    pop rbx
+    jmp map_panel_button
+.LworldReturn:
+    pop rbx
+    ret
+
+# Preserve both native direction loops and their selection timer. Only
+# a new press by a joined map player can select the fallback branch.
+.section .world_up,"ax"
+    jmp world_up_tail
+.section .world_down,"ax"
+    jmp world_down_tail
+.section .modal,"ax"
+world_up_tail:
+    movsxd rax, dword ptr [r12+0x18]
+    inc r13
+    cmp r13, rax
+    jl WorldUpLoop
+    mov esi, 16
+    xor edx, edx
+    call map_panel_button
+    test al, al
+    jne WorldUpApply
+    jmp WorldUpContinue
+world_down_tail:
+    movsxd rax, dword ptr [r12+0x18]
+    inc r13
+    cmp r13, rax
+    jl WorldDownLoop
+    mov esi, 19
+    xor edx, edx
+    call map_panel_button
+    test al, al
+    jne WorldDownApply
+    jmp WorldDownContinue

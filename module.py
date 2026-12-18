@@ -130,6 +130,14 @@ ranges.update(coin_far=(0x23e4fb,6,0,6))
 assert orig[offset+0x23e4fb:offset+0x23e501].hex() == '0f86c4fbffff', 'Unexpected coin_far site'
 ranges.update(coin_owner=(0x23e501,7,0,7))
 assert orig[offset+0x23e501:offset+0x23e508].hex() == '418bb680000000', 'Unexpected coin_owner site'
+ranges.update(world_open=(0x26b1e3,5,0,5))
+assert orig[offset+0x26b1e3:offset+0x26b1e8].hex() == 'e898000000', 'Unexpected world_open site'
+ranges.update(world_resume=(0x78304f,5,0,5))
+assert orig[offset+0x78304f:offset+0x783054].hex() == 'e82c82aeff', 'Unexpected world_resume site'
+ranges.update(world_up=(0x783405,13,0,13))
+assert orig[offset+0x783405:offset+0x783412].hex() == '496344241849ffc54939c57cbc', 'Unexpected world_up site'
+ranges.update(world_down=(0x7834cc,13,0,13))
+assert orig[offset+0x7834cc:offset+0x7834d9].hex() == '496344241849ffc54939c57cbc', 'Unexpected world_down site'
 b=Path("build/coop.elf").read_bytes()
 def section(i):return struct.unpack_from('<II4Q2I2Q',b,struct.unpack_from('<Q',b,40)[0]+64*i)
 N,table=struct.unpack_from('<HH',b,60);tab=section(table)[4]
@@ -158,5 +166,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='025c6268da72e085549a179b1774c0950005cc80b7bb91a4f3d0730cd8918381', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='68337b2dbc3fd3e05e95e44939a33d2b4cedee6d4a6c7bef93d588090e068763', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)
