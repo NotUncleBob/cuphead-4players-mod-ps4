@@ -484,18 +484,12 @@ join_actor:
     mov rsi, [rcx + 0x2b8]
     jmp [rcx + 0x2b0]
 
-# Remove the extra player after P2 leaves, even if the extra player is dead.
-# Reading P2 has already initialized the classes and metadata.
-
 .section .retire,"ax"
-    mov rbx, [r14 + 0xb0]
+    mov rbx, [r14+0xb0]
     test rbx, rbx
-    je .Lold
-    mov esi, 3
-    call retire_one
-    mov esi, 2
-    call retire_one
-.Lold:
+    je .LleaveP2
+    mov qword ptr [rbx+0x28], 0
+.LleaveP2:
     mov rdi, [rip + ManagerType]
 .section .coop,"ax"
 retire_one:
