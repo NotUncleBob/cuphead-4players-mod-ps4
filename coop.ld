@@ -1,3 +1,12 @@
+CurrentMap = 0x354a80;
+MapCanMove = 0x3315d0;
+MapInitType = 0x20af038;
+NewMapInit = 0x16c4dc0;
+CreateMapPlayer = 0x333690;
+GetPosition = 0x15c8610;
+MapLeave = 0x333a90;
+MapSearch = 0x20c1df8;
+FindMapControllers = 0x122c680;
 ShopContinue = 0x2885aa;
 ShopRestore = 0x288890;
 ShopText = 0xcd5660;
@@ -179,6 +188,7 @@ SECTIONS {
   .ex 0x2bef6a : { *(.ex) }
   .box 0x2bf095 : { *(.box) }
   .padstate 0x2bf254 : { *(.padstate) }
+  .maptick 0x335708 : { *(.maptick) }
   .loadout 0x6dfc40 : { *(.loadout) }
   .mapthird 0x6e332a : { *(.mapthird) }
   .format 0x6e3390 : { *(.format) }

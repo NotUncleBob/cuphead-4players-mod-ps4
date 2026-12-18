@@ -98,6 +98,22 @@ def invoke(name,**values):
 def service(uc,pc,size,label):
     assert r('rsp')%16==8,(hex(pc),label)
     a,b,c=r('rdi'),r('rsi'),r('rdx')
+    if label=='CurrentMap':return finish(D)
+    if label=='NewMapInit':return finish(D+0xa00)
+    if label=='GetTransform':return finish(a)
+    if label=='GetPosition':
+        w('xmm0',0x400000003f800000)
+        return finish()
+    if label=='CreateMapPlayer':
+        assert get(c+0x10)==0x400000003f800000 and not get(c+0x18,4)
+        assert not get(B+0x20+b,1)
+        assert not actor(1) or names[1]==tags[0]
+        events.append(('map',b))
+        return finish(0 if failed else players[b])
+    if label=='FindMapControllers':return finish(D+0xb00)
+    if label=='MapLeave':
+        events.append(('mapleave',players.index(a)))
+        return finish()
     if label=='ShopRestore':
         events.append(('restored',a))
         return finish()
@@ -151,7 +167,7 @@ def service(uc,pc,size,label):
     if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
-for label in ('ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -352,3 +368,43 @@ invoke('shop_options',rdi=shop)
 assert len(events)==2 and choice(2,0)==0
 assert bytes(m.mem_read(D,0x500))==before
 print('PASS shop preview, restoration and independent selection without inventory writes')
+
+for second in (False,True):
+    reset(second)
+    put(A+0x18,2)
+    put(D+0x90,A)
+    put(P+0x30,B)
+    put(B+0x22,0x0101,2)
+    put(symbols['MapInitType'],T)
+    put(symbols['MapSearch'],T)
+    put(D+0xb18,4)
+    for i in range(4):
+        put(D+0xb20+8*i,players[i])
+        put(players[i]+0x68,i,4)
+        put(players[i]+0x80,0)
+    put(players[0]+0x6e,0,2)
+    edges={(3,2)}
+    initial=bytes(m.mem_read(A,0x40))
+    invoke('map_update',rdi=players[0])
+    invoke('map_update',rdi=players[0])
+    assert events==[('map',3)] and names==tags
+    assert get(P+0x2d,1)==8 and get(B+0x22,2)==0x0101
+    edges={(2,2)}
+    failed=True
+    invoke('map_update',rdi=players[0])
+    assert names==tags and get(P+0x2d,1)==8
+    failed=False
+    invoke('map_update',rdi=players[0])
+    assert get(P+0x2d,1)==12
+    held={(3,6)}
+    edges={(3,5)}
+    invoke('map_update',rdi=players[0])
+    assert events[-1]==('mapleave',3)
+    assert get(P+0x2d,1)==4 and names==tags
+    put(players[0]+0x6e,0,2)
+    held.clear()
+    edges.clear()
+    invoke('map_update',rdi=players[0])
+    assert events[-1]==('map',2)
+    assert bytes(m.mem_read(A,0x40))==initial
+print('PASS map entry with and without P2, opt-in return, removal, failed creation, intact native slots and animation flags')

@@ -2397,3 +2397,283 @@ shop_options:
     pop rbx
 .LshopExit:
     ret
+
+.section .maptick,"ax"
+    call map_dispatch
+.section .roster,"ax"
+map_dispatch:
+    push rbx
+    call MapCanMove
+    test al, al
+    je .LmapReturn
+    mov rdi, [rbx+0x60]
+    test rdi, rdi
+    je .LmapAllow
+    cmp dword ptr [rdi+0x68], 0
+    jne .LmapAllow
+    cmp dword ptr [rdi+0x64], 0
+    jne .LmapAllow
+    cmp byte ptr [rdi+0x6c], 0
+    jne .LmapAllow
+    call map_update
+.LmapAllow:
+    mov eax, 1
+.LmapReturn:
+    pop rbx
+    ret
+
+# Keep map doors, camera targets and save positions on the two native slots.
+# P1's two padding bytes hold scene-local presence and input setup flags.
+.global map_update
+map_update:
+    push rbx
+    push r14
+    push r15
+    mov r15, rdi
+    xor edi, edi
+    xor esi, esi
+    call Interrupting
+    test al, al
+    jne .LmapEnd
+    xor edi, edi
+    call IsPaused
+    test al, al
+    jne .LmapEnd
+    xor edi, edi
+    xor esi, esi
+    call CurrentMap
+    test rax, rax
+    je .LmapEnd
+    mov r14, [rax+0x90]
+    test r14, r14
+    je .LmapEnd
+    cmp dword ptr [r14+0x18], 2
+    jne .LmapEnd
+    cmp [r14+0x20], r15
+    jne .LmapEnd
+    mov esi, 2
+    mov rdi, r15
+    mov rdx, [r14+0x28]
+    call map_slot
+    mov esi, 3
+    mov rdi, r15
+    mov rdx, [r14+0x28]
+    call map_slot
+.LmapEnd:
+    pop r15
+    pop r14
+    pop rbx
+    ret
+map_slot:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r15, rdi
+    mov r12d, esi
+    mov r13, rdx
+    mov ecx, esi
+    mov r14d, 1
+    shl r14d, cl
+    xor edi, edi
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LmapAbsent
+    mov rbx, rax
+    mov rdi, [rax+0x38]
+    test rdi, rdi
+    je .LmapAbsent
+    xor esi, esi
+    call JoystickCount
+    test eax, eax
+    jle .LmapAbsent
+    test [r15+0x6f], r14b
+    jne .LmapReady
+    mov rdi, rbx
+    call enable_join_input
+    test al, al
+    je .LmapSlotEnd
+    or [r15+0x6f], r14b
+.LmapReady:
+    test [r15+0x6e], r14b
+    jne .LmapActive
+    mov rax, [rip+ManagerType]
+    mov rax, [rax+0xa0]
+    test [rax+0x2d], r14b
+    jne .LmapCreate
+    mov rdi, rbx
+    mov esi, 2
+    xor edx, edx
+    call Pressed
+    test al, al
+    je .LmapSlotEnd
+.LmapCreate:
+    mov rdi, r15
+    mov esi, r12d
+    mov rdx, r13
+    call map_add
+    test rax, rax
+    je .LmapSlotEnd
+    or [r15+0x6e], r14b
+    mov rax, [rip+ManagerType]
+    mov rax, [rax+0xa0]
+    or [rax+0x2d], r14b
+    jmp .LmapSlotEnd
+.LmapAbsent:
+    not r14b
+    and [r15+0x6f], r14b
+    jmp .LmapSlotEnd
+.LmapActive:
+    mov rdi, rbx
+    mov esi, 6
+    xor edx, edx
+    call MappedButton
+    test al, al
+    je .LmapSlotEnd
+    mov rdi, rbx
+    mov esi, 5
+    xor edx, edx
+    call Pressed
+    test al, al
+    je .LmapSlotEnd
+    xor edi, edi
+    mov rsi, [rip+MapSearch]
+    test rsi, rsi
+    je .LmapSlotEnd
+    call FindMapControllers
+    test rax, rax
+    je .LmapSlotEnd
+    mov ecx, [rax+0x18]
+.LmapScan:
+    dec ecx
+    js .LmapSlotEnd
+    mov rdi, [rax+rcx*8+0x20]
+    test rdi, rdi
+    je .LmapScan
+    cmp [rdi+0x68], r12d
+    jne .LmapScan
+    cmp qword ptr [rdi+0x10], 0
+    je .LmapScan
+    xor esi, esi
+    call MapLeave
+    not r14b
+    and [r15+0x6e], r14b
+    mov rax, [rip+ManagerType]
+    mov rax, [rax+0xa0]
+    and [rax+0x2d], r14b
+.LmapSlotEnd:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+.global map_add
+map_add:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 32
+    mov r15, rdi
+    mov r12d, esi
+    mov r13, rdx
+    mov rax, [rip+ManagerType]
+    mov rax, [rax+0xa0]
+    mov r14, [rax+0x30]
+    test r14, r14
+    je .LmapFail
+    cmp [r14+0x18], r12d
+    jbe .LmapFail
+    mov rdi, [rip+MapInitType]
+    test rdi, rdi
+    je .LmapFail
+    call NewMapInit
+    test rax, rax
+    je .LmapFail
+    mov rbx, rax
+    mov rdi, r15
+    xor esi, esi
+    call GetTransform
+    test rax, rax
+    je .LmapFail
+    mov rdi, rax
+    xor esi, esi
+    call GetPosition
+    movq [rbx+0x10], xmm0
+    mov dword ptr [rbx+0x18], 0
+    mov qword ptr [rsp], 0
+    test r13, r13
+    je .LmapBuild
+    cmp qword ptr [r13+0x10], 0
+    je .LmapBuild
+    mov rdi, r13
+    xor esi, esi
+    call ReadName
+    test rax, rax
+    je .LmapFail
+    mov [rsp], rax
+    mov rdi, r15
+    xor esi, esi
+    call ReadName
+    test rax, rax
+    je .LmapFail
+    mov rdi, r13
+    mov rsi, rax
+    xor edx, edx
+    call WriteName
+.LmapBuild:
+    # Skip the two-element cookie return animation for an extra actor.
+    mov al, [r14+r12+0x20]
+    mov [rsp+8], al
+    mov byte ptr [r14+r12+0x20], 0
+    xor edi, edi
+    mov esi, r12d
+    mov rdx, rbx
+    xor ecx, ecx
+    call CreateMapPlayer
+    mov rbx, rax
+    mov al, [rsp+8]
+    mov [r14+r12+0x20], al
+    mov rsi, [rsp]
+    test rsi, rsi
+    je .LmapPaint
+    mov rdi, r13
+    xor edx, edx
+    call WriteName
+.LmapPaint:
+    test rbx, rbx
+    je .LmapBack
+    mov rax, [rbx+0x80]
+    test rax, rax
+    je .LmapBack
+    mov rdi, [rax+0xc0]
+    test rdi, rdi
+    je .LmapBack
+    movabs rax, 0x3f4000003f800000
+    movabs rcx, 0x3f8000003e800000
+    cmp r12d, 2
+    je .LmapColor
+    movabs rax, 0x3f8000003ecccccd
+    movabs rcx, 0x3f8000003f400000
+.LmapColor:
+    movq xmm0, rax
+    movq xmm1, rcx
+    xor esi, esi
+    call Tint
+    jmp .LmapBack
+.LmapFail:
+    xor ebx, ebx
+.LmapBack:
+    mov rax, rbx
+    add rsp, 32
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
