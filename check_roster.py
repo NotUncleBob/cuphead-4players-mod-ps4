@@ -1027,3 +1027,69 @@ for i in (2,3):
     assert not refresh_display()
     profile_cases+=1
 print('PASS',profile_cases,'pause profile cases including independent joins, controller order, fallback and dead actors')
+
+# Check both position consumers on the real entry path. The actor and the
+# join animation must agree even when P2 is missing or the level restarts.
+def packed_point(x, y):
+    return int.from_bytes(struct.pack("<ff", x, y), "little")
+
+
+def record_position(uc, pc, size, operation):
+    index = r("rsi") if operation == "create" else players.index(r("rdi"))
+    position_calls.append((operation, index, r("xmm0") & ((1 << 64) - 1)))
+
+
+position_calls = []
+for operation, symbol in (("create", "CreatePlayer"), ("join", "Join")):
+    pc = symbols[symbol]
+    m.hook_add(UC_HOOK_CODE, record_position, user_data=operation, begin=pc, end=pc)
+
+
+def check_positions(first, second, members, expected, *, plane=True, delayed=False, late=False):
+    reset(second)
+    position_calls.clear()
+    put(L + 0x6c, int(plane), 4)
+    put(L + 0xf8, packed_point(*first[0]))
+    put(L + 0x104, packed_point(*first[1]))
+    put(P + 0x2d, 0 if late else members, 1)
+    if delayed:
+        put(L + 0xd0, 0, 1)
+        tick()
+        put(L + 0xd0, 1, 1)
+        put(H + 0x60, 0)
+        tick()
+        put(H + 0x60, H + 0x100)
+        assert not position_calls
+    if late:
+        tick()
+        assert not position_calls
+        tick(*(i for i in (2, 3) if members & (1 << i)))
+    else:
+        tick()
+    for _ in range(3):
+        tick()
+    wanted = [(kind, i, packed_point(*expected[i])) for i in (2, 3)
+              if members & (1 << i) for kind in ("create", "join")]
+    assert position_calls == wanted, (position_calls, wanted)
+    assert mask() == 1 + 2 * int(second) + members and names == tags
+    assert get(L + 0xf8) == packed_point(*first[0])
+    assert get(L + 0x104) == packed_point(*first[1])
+    assert bool(get(L + 0xd7, 1) & 1) == plane
+
+
+formation_cases = 0
+anchor = {2: (1, 2), 3: (1, 2)}
+for pair in (((-550, 74.3), (-450, -79.8)), ((180, -30), (60, 140))):
+    corners = {2: (pair[1][0], pair[0][1]), 3: (pair[0][0], pair[1][1])}
+    assert len(set(pair) | set(corners.values())) == 4
+    for second, members in itertools.product((False, True), (4, 8, 12)):
+        check_positions(pair, second, members, corners)
+        check_positions(pair, second, members, corners, delayed=True)
+        check_positions(pair, second, members, anchor, plane=False)
+        check_positions(pair, second, members, anchor, late=True)
+        formation_cases += 4
+for pair in (((0, 0), (0, 0)), ((1, 0), (1, 7)), ((0, 4), (3, 4)),
+             ((float("nan"), 0), (1, 4))):
+    check_positions(pair, True, 12, anchor)
+    formation_cases += 1
+print("PASS", formation_cases, "entry positions including both callbacks, missing P2, delayed HUD, late joins and ground controls")

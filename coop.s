@@ -217,16 +217,8 @@ choose_count:
     mov edx, [r15 + 0x6c]
     cmp edx, 1
     jne .Lnormal
-    # Use level coordinates for the two remaining corners.
-    mov eax, [r15+0x104]
-    mov [rbp-0x50], eax
-    mov eax, [r15+0xfc]
-    mov [rbp-0x4c], eax
-    mov eax, [r15+0xf8]
-    mov [rbp-0x48], eax
-    mov eax, [r15+0x108]
-    mov [rbp-0x44], eax
-    lea r13, [rbp-0x60]
+    # Only the native second player is created here. The two extra
+    # players choose their entry positions in create_slot.
     movsd xmm0, qword ptr [r15 + 0x104]
     jmp .Lp2
 .Lnormal:
@@ -1433,6 +1425,11 @@ level_tick:
     mov rdi, rbx
     mov esi, 3
     call update_slot
+    # Bit zero is unused by the join and HP flags for slots 1 through 3.
+    # Close the initial formation window even if a pad was disconnected.
+    cmp dword ptr [rbx+0x6c], 1
+    jne .LtickReturn
+    or byte ptr [rbx+0xd7], 1
 .LtickReturn:
     pop rbx
     ret
@@ -1637,6 +1634,35 @@ create_slot:
     mov rax, [rdi]
     mov rsi, [rax+0x208]
     call [rax+0x200]
+    # P1 and P2 have diagonally opposite entry points in flight. Use
+    # the remaining corners from the same stage for the two Chalices.
+    # Keep the living anchor's depth and all late or ground coordinates.
+    cmp dword ptr [r15+0x6c], 1
+    jne .LkeepJoinPosition
+    test byte ptr [r15+0xd7], 1
+    jne .LkeepJoinPosition
+    movq xmm2, qword ptr [r15+0xf8]
+    movq xmm3, qword ptr [r15+0x104]
+    movaps xmm4, xmm2
+    cmpordps xmm4, xmm3
+    movmskps eax, xmm4
+    and eax, 3
+    cmp eax, 3
+    jne .LkeepJoinPosition
+    movaps xmm4, xmm2
+    cmpeqps xmm4, xmm3
+    movmskps eax, xmm4
+    test al, 3
+    jne .LkeepJoinPosition
+    cmp r12d, 3
+    je .LfourthCorner
+    movss xmm2, xmm3
+    movaps xmm0, xmm2
+    jmp .LkeepJoinPosition
+.LfourthCorner:
+    movss xmm3, xmm2
+    movaps xmm0, xmm3
+.LkeepJoinPosition:
     movq [rsp], xmm0
     movss [rsp+8], xmm1
     mov rax, [r15+0xd8]
@@ -1750,8 +1776,8 @@ protected_create:
 .section .entryhp,"ax"
     call set_join_hp
 .section .roster,"ax"
-# Two flags per player in Level padding. Low bits record participation
-# and high bits mark a pending first join, never an ordinary revival.
+# Two flags per companion in Level padding. Bits 1..3 record participation,
+# bits 5..7 mark a pending first join, and bit 0 closes flight formation.
 .global note_initial_join
 note_initial_join:
     mov ecx, [rdi+0x80]
