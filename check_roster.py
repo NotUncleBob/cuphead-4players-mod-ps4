@@ -1156,7 +1156,9 @@ def check_ground(points, members, swapped, level_type=0):
     else:
         expected = [rear[0] + rank * step for rank in range(size)]
         heights = [rear[1] if rank % 2 == 0 else front[1] for rank in range(size)]
-        if rear == (-575, 45) and size == 4:
+        if rear == (-450, -250) and size == 4:
+            expected = [-570, -450, -330, -210]
+        elif rear == (-575, 45) and size == 4:
             expected = [-557, -387, -217, -47]
         elif rear == (-495, -150):
             heights = [-150, 30, 170, 2][:size]

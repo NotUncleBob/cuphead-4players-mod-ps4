@@ -171,5 +171,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='47c2f88fe2ea2d687f83f4cfc203f866e748d15f20abd6370f66d1abe05df5e9', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='f6de3825425b1630e334bc3e6d5f880f1c280f7bc9fb75cb479cc3bdec4d4be9', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)

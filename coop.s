@@ -4214,6 +4214,11 @@ ground_position:
     je .LdogfightGround
     cmp r9d, 4
     jne .LgroundHeight
+    cmp r10, qword ptr [rip+.LtrainRear]
+    jne .LcheckAshtray
+    subss xmm3, xmm2
+    jmp .LgroundPlace
+.LcheckAshtray:
 .LcheckHive:
     cmp r10, qword ptr [rip+.LhiveRear]
     jne .LgroundHeight
