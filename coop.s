@@ -682,6 +682,17 @@ multi:
 center focus, 0x210, 0x218
 center centerxy, 0x200, 0x208
 
+# Let the game set the SpriteRenderer color.
+.section .airpaint,"ax"
+    lea rsi, [rbp-0x30]
+    mov rdi, rbx
+    call rax
+.section .display,"ax"
+flight_chalice:
+    jmp refresh_chalice
+paint_reset:
+    jmp rax
+
 # Limit stats and pause queries to live level objects with ID 2 or 3.
 # Skip the map and scene transitions.
 .section .coop,"ax"
@@ -963,6 +974,118 @@ card_side:
     jne card_skip
     jmp card_left
 
+# In flight, respect the P1/P2 swap and the active P3 charm.
+.section .planeid,"ax"
+    jmp pick_airframe
+.section .active,"ax"
+    jmp active_plane
+.section .airintro,"ax"
+    jmp air_intro_side
+.section .airweapon,"ax"
+    call bombs
+.section .airtint,"ax"
+    call tint_start
+.section .airrender,"ax"
+    call remember_plane
+.section .resetplane,"ax"
+    call restore_color
+.section .reviveplane,"ax"
+    call restore_color
+.section .coop,"ax"
+pick_airframe:
+    cmp ebx, 2
+    jb .LnormalPlane
+    test al, al
+    jne custom_frame
+    jmp frame_mug
+.LnormalPlane:
+    cmp ebx, 1
+    jne frame_p1
+    jmp frame_p2
+active_plane:
+    cmp byte ptr [rax+0x84], 0
+    jne active_chalice
+    mov rcx, [rbx+0x70]
+    cmp dword ptr [rcx+0x80], 2
+    jae active_mug
+    jmp active_regular
+air_intro_side:
+    cmp dword ptr [rax+0x80], 1
+    ja intro_mug
+    je intro_second
+    jmp intro_first
+bombs:
+    # Only IsUnlocked needs the P2 data slot.
+    lea eax, [rsi-2]
+    cmp eax, 1
+    ja .Lkeep
+    mov esi, 1
+.Lkeep:
+    jmp IsUnlocked
+tint_start:
+    push r14
+    mov rdi, r14
+    call tint_plane
+    pop r14
+    mov rdi, [r14+0x70]
+    test rdi, rdi
+    ret
+remember_plane:
+    mov [r15+0x108], rax
+    mov rdi, r15
+    jmp tint_plane
+tint_plane:
+    mov rsi, [rdi+0x70]
+    mov rdi, [rdi+0x108]
+    test rdi, rdi
+    je .LnoColor
+    cmp qword ptr [rdi+0x10], 0
+    je .LnoColor
+    test rsi, rsi
+    je .LnoColor
+    cmp dword ptr [rsi+0x80], 2
+    jb .LnoColor
+    mov rax, [rsi+0x68]
+    test rax, rax
+    je .LnoColor
+    cmp byte ptr [rax+0x84], 0
+    jne flight_chalice
+    cmp dword ptr [rsi+0x80], 3
+    jne .LnoColor
+    movabs rax, 0x3f8000003ecccccd
+    movq xmm0, rax
+    movabs rax, 0x3f8000003f400000
+    movq xmm1, rax
+    xor esi, esi
+    jmp Tint
+.LnoColor:
+    ret
+restore_color:
+    lea rsi, [rbp-0x30]
+    mov rdi, rbx
+    mov rcx, [r14+0x70]
+    test rcx, rcx
+    je .LnativeColor
+    mov rdx, [rcx+0x68]
+    test rdx, rdx
+    je .LnativeColor
+    cmp byte ptr [rdx+0x84], 0
+    jne .LrestoreChalice
+    cmp dword ptr [rcx+0x80], 3
+    jne .LnativeColor
+    mov dword ptr [rsi], 0x3ecccccd
+    mov dword ptr [rsi+4], 0x3f800000
+    mov dword ptr [rsi+8], 0x3f400000
+.LnativeColor:
+    jmp rax
+.LrestoreChalice:
+    push rbx
+    call paint_reset
+    pop rdi
+    # Keep the shared routines at their existing addresses.
+    .byte 0x66, 0x90
+    mov rsi, [r14+0x70]
+    jmp refresh_chalice
 # Helpers for controller input, respawns and slot selection.
 .section .survive,"ax"
 .Lstarting:
