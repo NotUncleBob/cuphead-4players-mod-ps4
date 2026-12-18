@@ -3545,3 +3545,204 @@ near_partners:
     pop r14
     pop rbx
     ret
+
+
+
+# The heap display is disabled. Keep all modal input local to known
+# dialogue and mission sites. No change to the global controller count.
+.section .modal,"ax"
+    ret
+    .balign 16,0x90
+popup_press:
+    push rbx
+    mov ebx, esi
+    call Pressed
+    jmp .LmodalFallback
+dialogue_press:
+    push rbx
+    mov ebx, esi
+    call UsualButton
+.LmodalFallback:
+    test al, al
+    jne .LmodalReturn
+    mov esi, ebx
+    xor edx, edx
+    call map_panel_button
+.LmodalReturn:
+    pop rbx
+    ret
+dialogue_release:
+    push rbx
+    mov ebx, esi
+    call Released
+    test al, al
+    jne .LmodalReturn
+    mov esi, ebx
+    mov edx, 1
+    call map_panel_button
+    pop rbx
+    ret
+
+# Movement is locked during dialogue. Use actual membership and controller
+# setup flags, independent of map state or distance to the original door.
+map_members:
+    push rbx
+    xor edi, edi
+    xor esi, esi
+    call CurrentMap
+    pop rbx
+    test rax, rax
+    je .LnoMapMember
+    cmp qword ptr [rax+0x10], 0
+    je .LnoMapMember
+    mov rax, [rax+0x90]
+    test rax, rax
+    je .LnoMapMember
+    cmp dword ptr [rax+0x18], 2
+    jne .LnoMapMember
+    mov rax, [rax+0x20]
+    test rax, rax
+    je .LnoMapMember
+    cmp qword ptr [rax+0x10], 0
+    je .LnoMapMember
+    cmp dword ptr [rax+0x68], 0
+    jne .LnoMapMember
+    movzx ecx, byte ptr [rax+0x6e]
+    and cl, [rax+0x6f]
+    and cl, [rax+0x92]
+    and ecx, 12
+    mov eax, ecx
+    ret
+.LnoMapMember:
+    xor eax, eax
+    ret
+map_panel_button:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov ebx, esi
+    mov r12d, edx
+    xor edi, edi
+    xor esi, esi
+    call Interrupting
+    test al, al
+    jne .LpanelNone
+    call map_members
+    test eax, eax
+    je .LpanelNone
+    mov r13d, eax
+    mov r14d, 2
+.LpanelLoop:
+    bt r13d, r14d
+    jnc .LpanelNext
+    xor edi, edi
+    mov esi, r14d
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LpanelNext
+    mov rdi, rax
+    mov esi, ebx
+    xor edx, edx
+    test r12d, r12d
+    jne .LpanelRelease
+    call Pressed
+    jmp .LpanelCheck
+.LpanelRelease:
+    call Released
+.LpanelCheck:
+    test al, al
+    jne .LpanelBack
+.LpanelNext:
+    inc r14d
+    cmp r14d, 4
+    jb .LpanelLoop
+.LpanelNone:
+    xor eax, eax
+.LpanelBack:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+
+
+# Show still allocates and fills one of the two original prompt slots.
+# Retarget only the transform after the original glyph was initialized.
+.section .prompttarget,"ax"
+    call spawn_prompt
+    pop rbx
+    pop r14
+    pop rbp
+    ret
+.section .modal,"ax"
+spawn_prompt:
+    push r12
+    push r13
+    push r15
+    xor edi, edi
+    mov rsi, [rbx+0x80]
+    mov rdx, r14
+    xor ecx, ecx
+    movq xmm0, [rbx+0x88]
+    call CreateDialogue
+    mov r15, rax
+    test rax, rax
+    je .LpromptBack
+    test r14, r14
+    je .LpromptBack
+    cmp dword ptr [r14+0x58], 0
+    jne .LpromptBack
+    mov rdi, rbx
+    call near_partners
+    test eax, eax
+    je .LpromptBack
+    mov r13d, eax
+    mov rdi, rbx
+    xor esi, esi
+    xor edx, edx
+    call NativeNear
+    test al, al
+    jne .LpromptBack
+    mov rsi, [rip+MapSearch]
+    test rsi, rsi
+    je .LpromptBack
+    xor edi, edi
+    call FindMapControllers
+    test rax, rax
+    je .LpromptBack
+    mov r12, rax
+    mov ecx, [rax+0x18]
+    cmp ecx, 16
+    ja .LpromptBack
+    bsf r13d, r13d
+.LpromptScan:
+    dec ecx
+    js .LpromptBack
+    mov rdi, [r12+rcx*8+0x20]
+    test rdi, rdi
+    je .LpromptScan
+    cmp qword ptr [rdi+0x10], 0
+    je .LpromptScan
+    cmp [rdi+0x68], r13d
+    jne .LpromptScan
+    mov rdi, [rdi+0x70]
+    test rdi, rdi
+    je .LpromptBack
+    cmp qword ptr [rdi+0x10], 0
+    je .LpromptBack
+    xor esi, esi
+    call GetTransform
+    test rax, rax
+    je .LpromptBack
+    mov [r15+0x70], rax
+.LpromptBack:
+    mov rax, r15
+    pop r15
+    pop r13
+    pop r12
+    ret

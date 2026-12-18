@@ -1,3 +1,5 @@
+CreateDialogue = 0x33bac0;
+Released = 0xd8ed60;
 ActivateHeart = 0x3b1850;
 NativeNear = 0x25c360;
 GhostContact = 0x6e1760;
@@ -198,10 +200,12 @@ SECTIONS {
   .checknear 0x25c86b : { *(.checknear) }
   .firstnear 0x25c908 : { *(.firstnear) }
   .againnear 0x25c926 : { *(.againnear) }
+  .prompttarget 0x25d72f : { *(.prompttarget) }
   .key 0x26b3ec : { *(.key) }
   .shopkeys 0x2885a3 : { *(.shopkeys) }
   .coop 0x2b9810 : { *(.coop) }
   .roster 0x2ba610 : { *(.roster) }
+  .modal 0x2bc560 : { *(.modal) }
   .noinfo 0x2be510 : { *(.noinfo) }
   .menu 0x2be520 : { *(.menu) }
   .display 0x2bec89 : { *(.display) }
