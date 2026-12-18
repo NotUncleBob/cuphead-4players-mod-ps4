@@ -1,3 +1,31 @@
+CurrentSlot = 0x6b1ee0;
+ReadSlot = 0x6b1f80;
+SuperUnlocked = 0x6d8280;
+TextFromBytes = 0x120c9a0;
+Gear0One = 0x7a2360;
+Gear0Two = 0x7a2366;
+Gear0End = 0x7a236a;
+Gear0Invalid = 0x7a2465;
+Gear1One = 0x7b7d6e;
+Gear1Two = 0x7b7d74;
+Gear1End = 0x7b7d78;
+Gear1Invalid = 0x7b7dcd;
+Gear2One = 0x7b8391;
+Gear2Two = 0x7b8397;
+Gear2End = 0x7b839b;
+Gear2Invalid = 0x7b890d;
+Gear3One = 0x7b870e;
+Gear3Two = 0x7b87fd;
+Gear3End = 0x7b8801;
+Gear3Invalid = 0x7b890d;
+Gear4One = 0x7b8a9e;
+Gear4Two = 0x7b8aa4;
+Gear4End = 0x7b8aa8;
+Gear4Invalid = 0x7b8bed;
+Gear5One = 0x79baff;
+Gear5Two = 0x79bb0e;
+Gear5End = 0x79bb1c;
+Gear5Invalid = 0x79bc0b;
 PauseReturn = 0x782e75;
 PauseContinue = 0x782e8b;
 PauseContext = 0x20a65a8;
@@ -166,6 +194,12 @@ SECTIONS {
   .groundmat 0x788d0c : { *(.groundmat) }
   .groundgold 0x788da1 : { *(.groundgold) }
   .showchalice 0x78c210 : { *(.showchalice) }
+  .equip5 0x79baf2 : { *(.equip5) }
+  .equip0 0x7a2353 : { *(.equip0) }
+  .equip1 0x7b7d65 : { *(.equip1) }
+  .equip2 0x7b8384 : { *(.equip2) }
+  .equip3 0x7b86fd : { *(.equip3) }
+  .equip4 0x7b8a91 : { *(.equip4) }
   .active 0x9b43d8 : { *(.active) }
   .airmat 0x9b51d1 : { *(.airmat) }
   .airgold 0x9b5266 : { *(.airgold) }

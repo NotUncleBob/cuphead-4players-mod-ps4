@@ -178,6 +178,9 @@ choose_extra:
     mov dword ptr [rax+0x1c], 0x5aba36f6
     mov byte ptr [rdx+rcx+0x20], 0
 .Laccept:
+    mov rdi, rax
+    mov esi, [rsp+8]
+    call apply_equipment
     add rsp, 0x10
     jmp apply_loadout
 .LregularGear:
@@ -848,11 +851,11 @@ air_intro_side:
     je intro_second
     jmp intro_first
 bombs:
-    # Only IsUnlocked needs the P2 data slot.
+    # Check both inventories for unlocked plane bombs.
     lea eax, [rsi-2]
     cmp eax, 1
     ja .Lkeep
-    mov esi, 1
+    mov esi, 0x7ffffffe
 .Lkeep:
     jmp IsUnlocked
 tint_start:
@@ -1039,6 +1042,10 @@ profile_update:
     je .LprofileHide
     # Dead actors still belong to the group. OnlineInterfacePlayStation4.GetUser
     # accepts only profile indices 0 and 1.
+    mov esi, [r14+0x60]
+    call gear_preview
+    test rax, rax
+    jne .LprofileHasName
     mov esi, [r14+0x60]
     call name_for_pad
     test rax, rax
@@ -1862,6 +1869,10 @@ pause_shortcuts:
     call Interrupting
     test al, al
     jne .LpauseNo
+    mov esi, 2
+    call gear_keys
+    mov esi, 3
+    call gear_keys
     xor edi, edi
     xor esi, esi
     xor edx, edx
@@ -1905,6 +1916,401 @@ pause_shortcuts:
 .LpauseNo:
     xor eax, eax
 .LpauseDone:
+    pop r15
+    pop r14
+    pop rbx
+    ret
+
+
+.section .equip0,"ax"
+    jmp gear_read_0
+.section .roster,"ax"
+# LevelPlayerWeaponManager.LevelInit
+gear_read_0:
+    cmp ecx, 3
+    ja Gear0Invalid
+    test ecx, ecx
+    je Gear0One
+    cmp ecx, 1
+    je Gear0Two
+    mov rdx, [rdi+0x68]
+    test rdx, rdx
+    je Gear0Two
+    cmp qword ptr [rdx+0xc0], 0
+    je Gear0Two
+    lea rax, [rdx+0xc0]
+    jmp Gear0End
+
+.section .equip1,"ax"
+    jmp gear_read_1
+.section .roster,"ax"
+# LevelPlayerWeaponManager.HandleWeaponSwitch
+gear_read_1:
+    cmp ecx, 3
+    ja Gear1Invalid
+    test ecx, ecx
+    je Gear1One
+    cmp ecx, 1
+    je Gear1Two
+    mov rdx, [rdi+0x68]
+    test rdx, rdx
+    je Gear1Two
+    cmp qword ptr [rdx+0xc0], 0
+    je Gear1Two
+    lea rax, [rdx+0xc0]
+    jmp Gear1End
+
+.section .equip2,"ax"
+    jmp gear_read_2
+.section .roster,"ax"
+# LevelPlayerWeaponManager.HandleWeaponFiring (1)
+gear_read_2:
+    cmp ecx, 3
+    ja Gear2Invalid
+    test ecx, ecx
+    je Gear2One
+    cmp ecx, 1
+    je Gear2Two
+    mov rdx, [rdi+0x68]
+    test rdx, rdx
+    je Gear2Two
+    cmp qword ptr [rdx+0xc0], 0
+    je Gear2Two
+    lea rax, [rdx+0xc0]
+    jmp Gear2End
+
+.section .equip3,"ax"
+    jmp gear_read_3
+.section .roster,"ax"
+# LevelPlayerWeaponManager.HandleWeaponFiring (2)
+gear_read_3:
+    cmp ecx, 3
+    ja Gear3Invalid
+    test ecx, ecx
+    je Gear3One
+    cmp ecx, 1
+    je Gear3Two
+    mov rdx, [rdi+0x68]
+    test rdx, rdx
+    je Gear3Two
+    cmp qword ptr [rdx+0xc0], 0
+    je Gear3Two
+    lea rax, [rdx+0xc0]
+    jmp Gear3End
+
+.section .equip4,"ax"
+    jmp gear_read_4
+.section .roster,"ax"
+# LevelPlayerWeaponManager.StartSuper
+gear_read_4:
+    cmp ecx, 3
+    ja Gear4Invalid
+    test ecx, ecx
+    je Gear4One
+    cmp ecx, 1
+    je Gear4Two
+    mov rdx, [rdi+0x68]
+    test rdx, rdx
+    je Gear4Two
+    cmp qword ptr [rdx+0xc0], 0
+    je Gear4Two
+    lea rax, [rdx+0xc0]
+    jmp Gear4End
+
+.section .equip5,"ax"
+    jmp gear_read_5
+.section .roster,"ax"
+# LevelPlayerAnimationController.OnSuper
+gear_read_5:
+    cmp ecx, 3
+    ja Gear5Invalid
+    test ecx, ecx
+    je Gear5One
+    cmp ecx, 1
+    je Gear5Two
+    mov rdx, [rdi+0x68]
+    test rdx, rdx
+    je Gear5Two
+    cmp qword ptr [rdx+0xc0], 0
+    je Gear5Two
+    lea rax, [rdx+0xc0]
+    jmp Gear5End
+
+# Session choices use two weapon indices per byte. The high four bits of
+# the membership byte store two independent two-bit super indices.
+# No selection is ever written into the game's saved loadouts.
+.section .roster,"ax"
+.global get_choice
+get_choice:
+    mov rdx, [rip+ManagerType]
+    mov rdx, [rdx+0xa0]
+    cmp edi, 2
+    je .LsuperChoice
+    lea rdx, [rdx+rsi+0x2c]
+    lea ecx, [rdi*4]
+    mov r8d, 15
+    jmp .LreadChoice
+.LsuperChoice:
+    add rdx, 0x2d
+    lea ecx, [rsi+rsi]
+    mov r8d, 3
+.LreadChoice:
+    movzx eax, byte ptr [rdx]
+    shr eax, cl
+    and eax, r8d
+    ret
+.global set_choice
+set_choice:
+    push rdx
+    call get_choice
+    pop rax
+    and eax, r8d
+    shl r8d, cl
+    shl eax, cl
+    not r8d
+    and [rdx], r8b
+    or [rdx], al
+    ret
+# RDI = field, ESI = one-based choice. EAX = verified item ID or zero.
+.global owned_item
+owned_item:
+    push rbx
+    push r14
+    push r15
+    mov r14d, edi
+    mov ebx, esi
+    test ebx, ebx
+    je .Lunowned
+    cmp ebx, 9
+    ja .Lunowned
+    cmp edi, 2
+    jne .LreadItem
+    cmp ebx, 3
+    ja .Lunowned
+    add ebx, 9
+.LreadItem:
+    lea rax, [rip+item_table]
+    mov r15d, [rax+rbx*4]
+    xor edi, edi
+    xor esi, esi
+    call CurrentSlot
+    cmp eax, 2
+    ja .Lunowned
+    xor edi, edi
+    mov esi, eax
+    xor edx, edx
+    call ReadSlot
+    test rax, rax
+    je .Lunowned
+    mov rdi, rax
+    mov rax, [rax+0x60]
+    test rax, rax
+    je .Lunowned
+    cmp qword ptr [rax+0x18], 0
+    je .Lunowned
+    cmp qword ptr [rax+0x20], 0
+    je .Lunowned
+    mov esi, 0x7ffffffe
+    mov edx, r15d
+    xor ecx, ecx
+    cmp r14d, 2
+    je .LcheckSuper
+    call IsUnlocked
+    jmp .LownedAnswer
+.LcheckSuper:
+    call SuperUnlocked
+.LownedAnswer:
+    test al, al
+    je .Lunowned
+    mov eax, r15d
+    jmp .LitemReturn
+.Lunowned:
+    xor eax, eax
+.LitemReturn:
+    pop r15
+    pop r14
+    pop rbx
+    ret
+item_table:
+    .long 0,0x56d49a09,0x56d49a11,0x570f520f,0x577102df,0x5767bf2d
+    .long 0x57694d74,0x58a3110f,0x5d7a0177,0x603f6a54
+    .long 0x56d53d31,0x591c13ba,0x577a1293
+item_names:
+    .ascii "DEFPEASPRCHSLOBCHGROUCVGTWSCRK"
+# RDI = managed clone, ESI = actor ID. Never edit the source object.
+.global apply_equipment
+apply_equipment:
+    push rbx
+    push r14
+    push r15
+    mov rbx, rdi
+    mov r14d, esi
+    xor r15d, r15d
+.LapplyField:
+    mov edi, r15d
+    mov esi, r14d
+    call get_choice
+    mov edi, r15d
+    mov esi, eax
+    call owned_item
+    test eax, eax
+    je .LapplyNext
+    mov [rbx+r15*4+0x10], eax
+.LapplyNext:
+    inc r15d
+    cmp r15d, 3
+    jb .LapplyField
+    mov eax, [rbx+0x10]
+    cmp eax, [rbx+0x14]
+    jne .LapplyDone
+    mov dword ptr [rbx+0x14], 0x7fffffff
+.LapplyDone:
+    mov rax, rbx
+    pop r15
+    pop r14
+    pop rbx
+    ret
+
+# Hold Next Page or Lock to preview and edit the next loadout.
+gear_modifier:
+    push rbx
+    xor edi, edi
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LmodifierEnd
+    mov rbx, rax
+    mov rdi, rbx
+    mov esi, 11
+    xor edx, edx
+    call MappedButton
+    test al, al
+    jne .LmodifierActive
+    mov rdi, rbx
+    mov esi, 6
+    xor edx, edx
+    call MappedButton
+    test al, al
+    jne .LmodifierActive
+    xor eax, eax
+    jmp .LmodifierEnd
+.LmodifierActive:
+    mov rax, rbx
+.LmodifierEnd:
+    pop rbx
+    ret
+.global gear_keys
+gear_keys:
+    push rbx
+    push r14
+    push r15
+    mov r14d, esi
+    call gear_modifier
+    test rax, rax
+    je .LgearExit
+    mov rbx, rax
+    xor r15d, r15d
+.LgearKey:
+    lea rdx, [rip+gear_keys_list]
+    movzx esi, byte ptr [rdx+r15]
+    mov rdi, rbx
+    xor edx, edx
+    call Pressed
+    test al, al
+    jne .LfieldSelected
+    inc r15d
+    cmp r15d, 4
+    jb .LgearKey
+    jmp .LgearExit
+.LfieldSelected:
+    cmp r15d, 3
+    je .LresetAll
+    mov edi, r15d
+    mov esi, r14d
+    call get_choice
+    mov ebx, eax
+.Lcandidate:
+    inc ebx
+    cmp ebx, 9
+    ja .LdefaultItem
+    mov edi, r15d
+    mov esi, ebx
+    call owned_item
+    test eax, eax
+    je .Lcandidate
+    cmp r15d, 2
+    je .LsaveItem
+    mov edi, r15d
+    xor edi, 1
+    mov esi, r14d
+    call get_choice
+    cmp eax, ebx
+    je .Lcandidate
+    jmp .LsaveItem
+.LdefaultItem:
+    xor ebx, ebx
+.LsaveItem:
+    mov edi, r15d
+    mov esi, r14d
+    mov edx, ebx
+    call set_choice
+    jmp .LgearExit
+.LresetAll:
+    dec r15d
+    mov edi, r15d
+    mov esi, r14d
+    xor edx, edx
+    call set_choice
+    test r15d, r15d
+    jne .LresetAll
+.LgearExit:
+    pop r15
+    pop r14
+    pop rbx
+    ret
+gear_keys_list:
+    .byte 18,20,16,19
+
+.global gear_preview
+gear_preview:
+    push rbx
+    push r14
+    push r15
+    sub rsp, 16
+    mov r14d, esi
+    call gear_modifier
+    test rax, rax
+    je .LpreviewEnd
+    xor r15d, r15d
+    lea rbx, [rip+item_names]
+.LnamePart:
+    mov edi, r15d
+    mov esi, r14d
+    call get_choice
+    cmp eax, 9
+    jbe .Llabel
+    xor eax, eax
+.Llabel:
+    lea eax, [rax+rax*2]
+    mov eax, [rbx+rax]
+    mov [rsp+r15*4], eax
+    mov byte ptr [rsp+r15*4+3], 32
+    inc r15d
+    cmp r15d, 2
+    jb .LnamePart
+    mov edi, 2
+    mov esi, r14d
+    call get_choice
+    add al, 48
+    mov byte ptr [rsp+8], 83
+    mov byte ptr [rsp+9], al
+    mov byte ptr [rsp+10], 0
+    mov rsi, rsp
+    xor edi, edi
+    xor edx, edx
+    call TextFromBytes
+.LpreviewEnd:
+    add rsp, 16
     pop r15
     pop r14
     pop rbx

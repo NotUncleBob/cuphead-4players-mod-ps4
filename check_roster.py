@@ -98,6 +98,13 @@ def invoke(name,**values):
 def service(uc,pc,size,label):
     assert r('rsp')%16==8,(hex(pc),label)
     a,b,c=r('rdi'),r('rsi'),r('rdx')
+    if label=='TextFromBytes':
+        return finish(get(b,8))
+    if label=='CurrentSlot':return finish(0)
+    if label=='ReadSlot':return finish(D)
+    if label in ('SuperUnlocked','IsUnlocked'):
+        assert b==0x7ffffffe
+        return finish(c in owned)
     if label=='IsPaused':return finish(paused)
     if label=='Interrupting':return finish(blocked)
     if label=='GetPlayerInput':return finish(pads[b])
@@ -138,7 +145,7 @@ def service(uc,pc,size,label):
     if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
-for label in ('IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -270,3 +277,42 @@ for modifier,side,removed in ((6,18,2),(12,20,3)):
     assert get(P+0x2d,1)==12^(1<<removed)
     assert get(L+0xcd+3*removed,1)==30
 print('PASS paused slot removal, held modifier, conflicting inputs, blocked state and cooldown')
+
+reset()
+put(D+0x60,D+0x200)
+put(D+0x218,D+0x300)
+put(D+0x220,D+0x400)
+owned={0x56d49a09,0x570f520f,0x591c13ba}
+put(P+0x2d,12,1)
+def select(i,action):
+    global held,edges
+    held={(i,11)}
+    edges={(i,action)}
+    invoke('gear_keys',rsi=i)
+def choice(i,field):
+    return invoke('get_choice',rdi=field,rsi=i)
+select(2,18)
+select(2,20)
+select(2,16)
+assert [choice(2,i) for i in range(3)]==[1,3,2]
+assert [choice(3,i) for i in range(3)]==[0,0,0]
+assert invoke('gear_preview',rsi=2).to_bytes(8,'little')==b'PEA CHS '
+select(3,18)
+select(3,18)
+select(3,16)
+assert choice(3,0)==3 and choice(3,2)==2
+assert get(P+0x2d,1)&12==12 and choice(2,2)==2
+gear=D+0x600
+put(gear+0x1c,0x5aba36f6,4)
+before=bytes(m.mem_read(D,0x500))
+assert invoke('apply_equipment',rdi=gear,rsi=2)==gear
+assert [get(gear+0x10+4*i,4) for i in range(4)]==[0x56d49a09,0x570f520f,0x591c13ba,0x5aba36f6]
+select(2,19)
+assert not any(choice(2,i) for i in range(3))
+assert choice(3,0)==3 and choice(3,2)==2
+owned.clear()
+put(gear+0x10,0x123,4)
+invoke('apply_equipment',rdi=gear,rsi=3)
+assert get(gear+0x10,4)==0x123
+assert bytes(m.mem_read(D,0x500))==before
+print('PASS independent equipment, input, preview, locked items, supers, reset and unchanged source inventories')
