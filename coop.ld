@@ -1,3 +1,15 @@
+OptionUpLoop = 0x3abbf4;
+OptionUpApply = 0x3abd56;
+OptionUpContinue = 0x3abdaf;
+OptionDownLoop = 0x3abddb;
+OptionDownApply = 0x3abe21;
+OptionDownContinue = 0x3abe7a;
+OptionRightLoop = 0x3abea6;
+OptionRightApply = 0x3abeef;
+OptionRightContinue = 0x3abfd2;
+OptionLeftLoop = 0x3abffe;
+OptionLeftApply = 0x3ac047;
+OptionLeftContinue = 0x3ab9b6;
 CreateDialogue = 0x33bac0;
 Released = 0xd8ed60;
 ActivateHeart = 0x3b1850;
@@ -231,6 +243,14 @@ SECTIONS {
   .popup_press11 0x36aedf : { *(.popup_press11) }
   .popup_press12 0x36af1b : { *(.popup_press12) }
   .dialogue_press6 0x37dfd3 : { *(.dialogue_press6) }
+  .options_key0 0x3ab9dc : { *(.options_key0) }
+  .options_key1 0x3ab9fc : { *(.options_key1) }
+  .options_key2 0x3abb36 : { *(.options_key2) }
+  .options_up 0x3abc33 : { *(.options_up) }
+  .options_down 0x3abe12 : { *(.options_down) }
+  .options_right 0x3abedd : { *(.options_right) }
+  .options_left 0x3ac035 : { *(.options_left) }
+  .options_key3 0x3ae41e : { *(.options_key3) }
   .dialogue_release0 0x5b9ad8 : { *(.dialogue_release0) }
   .dialogue_press0 0x5b9b61 : { *(.dialogue_press0) }
   .dialogue_press1 0x5b9c74 : { *(.dialogue_press1) }

@@ -108,6 +108,14 @@ ranges.update(dialogue_press5=(0x315771,5,0,5))
 ranges.update(dialogue_press6=(0x37dfd3,5,0,5))
 ranges.update(dialogue_release0=(0x5b9ad8,5,0,5))
 ranges.update(prompttarget=(0x25d72f,34,0,34))
+ranges.update(options_up=(0x3abc33,13,0,13))
+ranges.update(options_down=(0x3abe12,13,0,13))
+ranges.update(options_right=(0x3abedd,13,0,13))
+ranges.update(options_left=(0x3ac035,13,0,13))
+ranges.update(options_key0=(0x3ab9dc,5,0,5))
+ranges.update(options_key1=(0x3ab9fc,5,0,5))
+ranges.update(options_key2=(0x3abb36,5,0,5))
+ranges.update(options_key3=(0x3ae41e,5,0,5))
 b=Path("build/coop.elf").read_bytes()
 def section(i):return struct.unpack_from('<II4Q2I2Q',b,struct.unpack_from('<Q',b,40)[0]+64*i)
 N,table=struct.unpack_from('<HH',b,60);tab=section(table)[4]
@@ -136,5 +144,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='8a8605b177bc37ccb4b57d7ecabe6df751a59d394b97ab020d7d7a70b585dd67', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='2cac2e35a15dd9f0c3b08f50890e822af8d51721f3efbbe7be6531d55c303a78', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)

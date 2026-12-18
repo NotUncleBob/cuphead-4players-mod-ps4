@@ -757,3 +757,62 @@ for i in (2,3):
     assert invoke('spawn_prompt',rbx=H,r14=pads[0])==B and get(B+0x70)==pads[0]
     assert bytes(m.mem_read(A,0x40))==initial
 print('PASS prompt position for P3 and P4, native ownership, overlap and missing scene lookup')
+
+# The four inline directional loops branch to different native code.
+# Verify the exact continuation after a missed poll and a handled poll.
+def menu_exit(uc,pc,size,label):
+    events.append(label)
+    w('rip',STOP)
+for branch in ('Up','Down','Left','Right'):
+    for step in ('Loop','Apply','Continue'):
+        label='Option'+branch+step
+        pc=symbols[label]
+        m.hook_add(UC_HOOK_CODE,menu_exit,user_data=label,begin=pc,end=pc)
+
+def option_loop(branch,index,expected):
+    events.clear()
+    put(B+0x18,2,4)
+    sp=0x32f0000
+    w('rsp',sp)
+    w('r12',B)
+    w('r13',index)
+    m.emu_start(symbols['options_'+branch.lower()+'_tail'],STOP,count=3000)
+    assert r('rsp')==sp and r('r13')==index+1
+    assert events==['Option'+branch+expected],(branch,events,expected)
+
+cases=0
+for i,scene in itertools.product((2,3),('level','map')):
+    if scene=='level':
+        reset()
+        tick(i)
+        paused=True
+    else:
+        check_map_setup()
+        put(D+0x10,1)
+        put(D+0x88,4,4)
+        put(players[0]+0x92,1<<i,1)
+    for button in (8,13,14):
+        edges={(i,button)}
+        assert invoke('options_press',rdi=H,rsi=button)
+        blocked=True
+        assert not invoke('options_press',rdi=H,rsi=button)
+        blocked=False
+        edges={(0,button)}
+        assert invoke('options_press',rdi=H,rsi=button)
+        cases+=1
+    for branch,button in (('Up',16),('Down',19),('Right',20),('Left',18)):
+        edges={(i,button)}
+        option_loop(branch,0,'Loop')
+        option_loop(branch,1,'Apply')
+        edges={(5-i,button)}
+        option_loop(branch,1,'Continue')
+        edges=set()
+        option_loop(branch,1,'Continue')
+        edges={(i,button)}
+        if scene=='level':dead.add(i)
+        else:put(players[0]+0x6e,0,1)
+        option_loop(branch,1,'Continue')
+        if scene=='level':dead.clear()
+        else:put(players[0]+0x6e,12,1)
+        cases+=1
+print('PASS',cases,'options, all four native direction branches, accept, cancel, interruptions and inactive players')

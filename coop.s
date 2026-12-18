@@ -3788,3 +3788,109 @@ spawn_prompt:
     pop r13
     pop r12
     ret
+
+
+.section .modal,"ax"
+# OptionsGUI keeps the native menu and all of its settings. Extend only
+# the control flow taken after the native inputs have been checked.
+options_press:
+    push rbx
+    mov ebx, esi
+    call UsualButton
+    mov esi, ebx
+    pop rbx
+    test al, al
+    jne .LoptionBack
+options_partner:
+    push rbx
+    mov ebx, esi
+    xor edi, edi
+    xor esi, esi
+    call Interrupting
+    test al, al
+    jne .LoptionNone
+    call party_array
+    test rax, rax
+    je .LoptionMap
+    mov esi, 2
+    call try_pause
+    test al, al
+    jne .LoptionDone
+    mov esi, 3
+    call try_pause
+    jmp .LoptionDone
+.LoptionMap:
+    mov esi, ebx
+    xor edx, edx
+    pop rbx
+    jmp map_panel_button
+.LoptionNone:
+    xor eax, eax
+.LoptionDone:
+    pop rbx
+.LoptionBack:
+    ret
+
+.section .options_up,"ax"
+    jmp options_up_tail
+.section .modal,"ax"
+options_up_tail:
+    movsxd rax, dword ptr [r12+0x18]
+    inc r13
+    cmp r13, rax
+    jl OptionUpLoop
+    mov esi, 16
+    call options_partner
+    test al, al
+    jne OptionUpApply
+    jmp OptionUpContinue
+
+.section .options_down,"ax"
+    jmp options_down_tail
+.section .modal,"ax"
+options_down_tail:
+    movsxd rax, dword ptr [r12+0x18]
+    inc r13
+    cmp r13, rax
+    jl OptionDownLoop
+    mov esi, 19
+    call options_partner
+    test al, al
+    jne OptionDownApply
+    jmp OptionDownContinue
+
+.section .options_right,"ax"
+    jmp options_right_tail
+.section .modal,"ax"
+options_right_tail:
+    movsxd rax, dword ptr [r12+0x18]
+    inc r13
+    cmp r13, rax
+    jl OptionRightLoop
+    mov esi, 20
+    call options_partner
+    test al, al
+    jne OptionRightApply
+    jmp OptionRightContinue
+
+.section .options_left,"ax"
+    jmp options_left_tail
+.section .modal,"ax"
+options_left_tail:
+    movsxd rax, dword ptr [r12+0x18]
+    inc r13
+    cmp r13, rax
+    jl OptionLeftLoop
+    mov esi, 18
+    call options_partner
+    test al, al
+    jne OptionLeftApply
+    jmp OptionLeftContinue
+.section .options_key0,"ax"
+    call options_press
+.section .options_key1,"ax"
+    call options_press
+.section .options_key2,"ax"
+    call options_press
+.section .options_key3,"ax"
+    jmp options_press
