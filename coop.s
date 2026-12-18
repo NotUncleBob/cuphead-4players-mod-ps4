@@ -91,6 +91,98 @@ reset_inputs:
     pop rbp
     jmp SetPlayer
 .section .loadout,"ax"
+    test esi, esi
+    jz .Lone
+    cmp esi, 3
+    jbe .Ltwo
+    xor eax, eax
+    ret
+.Lone:
+    mov rax, [rdi + 0x10]
+    ret
+.Ltwo:
+    mov rax, [rdi + 0x18]
+    ret
+
+.section .stats,"ax"
+    jmp choose_extra
+.section .coop,"ax"
+choose_extra:
+    # EAX holds the actual player index. Keep it separate from the equipment slot.
+    lea ecx, [rax-2]
+    cmp ecx, 1
+    ja bad_player
+    sub rsp, 0x10
+    mov [rsp+8], eax
+    mov rdi, [rbx+0x18]
+    test rdi, rdi
+    je .LregularGear
+    mov rcx, [rbx+0x10]
+    test rcx, rcx
+    je .Lfallback
+    cmp dword ptr [rcx+0x1c], 0x5aba36f6
+    je .Lfallback
+    cmp dword ptr [rdi+0x1c], 0x5aba36f6
+    je .Lfallback
+    mov rcx, [rip+ManagerType]
+    mov rcx, [rcx+0xa0]
+    mov rcx, [rcx+0x30]
+    test rcx, rcx
+    je .Lfallback
+    cmp dword ptr [rcx+0x18], eax
+    jbe .Lfallback
+    cmp word ptr [rcx+0x20], 0
+    jne .Lfallback
+    mov rdx, [rip+LevelType]
+    mov rdx, [rdx+0xa0]
+    cmp byte ptr [rdx+0x30], 0
+    jne .Lfallback
+    mov rdx, [rdx]
+    test rdx, rdx
+    je .Lfallback
+    cmp byte ptr [rdx+0x71], 0
+    jne .Lfallback
+    cmp byte ptr [rdx+0xc9], 0
+    jne .Lfallback
+    cmp dword ptr [rdx+0x6c], 1
+    ja .Lfallback
+    mov rdx, [rdx+0xd8]
+    test rdx, rdx
+    je .Lfallback
+    cmp dword ptr [rdx+0x18], eax
+    jbe .Lfallback
+    mov [rsp], rdx
+    xor edi, edi
+    call DLCEnabled
+    test al, al
+    jne .LcopyGear
+.Lfallback:
+    # Fall back to the standard character if the Astral Cookie is unavailable.
+    cmp dword ptr [rsp+8], 3
+    jne .LregularGear
+    mov qword ptr [rsp], 0
+.LcopyGear:
+    mov rdi, [rbx+0x18]
+    xor esi, esi
+    call CloneLoadout
+    test rax, rax
+    je .LregularGear
+    cmp rax, [rbx+0x18]
+    je .LregularGear
+    cmp rax, [rbx+0x10]
+    je .LregularGear
+    mov rdx, [rsp]
+    test rdx, rdx
+    je .Laccept
+    mov ecx, [rsp+8]
+    mov dword ptr [rax+0x1c], 0x5aba36f6
+    mov byte ptr [rdx+rcx+0x20], 0
+.Laccept:
+    add rsp, 0x10
+    jmp apply_loadout
+.LregularGear:
+    add rsp, 0x10
+    jmp normal_loadout
 .section .count,"ax"
     # Use the shared PlayerLoadouts instance when checking the charm.
     mov rdx, [rax + 0x10]
