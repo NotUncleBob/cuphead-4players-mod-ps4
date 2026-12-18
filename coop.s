@@ -682,6 +682,11 @@ multi:
 center focus, 0x210, 0x218
 center centerxy, 0x200, 0x208
 
+# Skip drawing and input queries in DEBUG_RewiredPrinter.OnGUI.
+# Keep the stats and animation entry points separate.
+.section .noinfo,"ax"
+    ret
+
 # Let the game set the SpriteRenderer color.
 .section .airpaint,"ax"
     lea rsi, [rbp-0x30]
