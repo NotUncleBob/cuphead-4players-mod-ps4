@@ -1055,7 +1055,7 @@ profile_update:
     # Dead actors still belong to the group. OnlineInterfacePlayStation4.GetUser
     # accepts only profile indices 0 and 1.
     mov esi, [r14+0x60]
-    call gear_preview
+    call profile_prompt
     test rax, rax
     jne .LprofileHasName
     mov esi, [r14+0x60]
@@ -1830,7 +1830,7 @@ pause_dispatch:
     mov rdi, [rip+PauseContext]
     jmp PauseContinue
 
-# Only the visible pause menu reaches this path. Use P1's own input.
+# Use the active level menu and the independent controller assignments.
 .global pause_shortcuts
 pause_shortcuts:
     push rbx
@@ -1865,45 +1865,9 @@ pause_shortcuts:
     call gear_keys
     mov esi, 3
     call gear_keys
-    xor edi, edi
-    xor esi, esi
-    xor edx, edx
-    call GetPlayerInput
-    test rax, rax
-    je .LpauseNo
-    mov rbx, rax
     mov rdi, rbx
-    mov esi, 12
-    xor edx, edx
-    call MappedButton
-    test al, al
-    jne .LpauseSelect
-    mov rdi, rbx
-    mov esi, 6
-    xor edx, edx
-    call MappedButton
-    test al, al
-    je .LpauseNo
-.LpauseSelect:
-    mov rdi, rbx
-    mov esi, 18
-    xor edx, edx
-    call Pressed
-    movzx r14d, al
-    mov rdi, rbx
-    mov esi, 20
-    xor edx, edx
-    call Pressed
-    cmp al, r14b
-    je .LpauseNo
-    mov esi, 3
-    sub esi, r14d
-    mov r14d, esi
-    mov rdi, r15
-    call leave_slot
-    lea rax, [r14+r14*2]
-    mov word ptr [r15+rax+0xcc], 0x1e00
-    mov eax, 1
+    mov rsi, r15
+    call handle_menu
     jmp .LpauseDone
 .LpauseNo:
     xor eax, eax
@@ -2955,3 +2919,144 @@ palette_array:
 .LlayersDone:
     pop rax
     ret
+
+# Show a confirmation in the selected player's name field. A missing
+# profile must never allow a blind confirmation.
+profile_prompt:
+    mov rcx, [rip+LevelType]
+    mov rcx, [rcx+0xa0]
+    mov rcx, [rcx]
+    cmp [rcx+0xd2], sil
+    jne gear_preview
+    push rcx
+    cmp esi, 2
+    lea rsi, [rip+remove_three]
+    lea rax, [rip+remove_four]
+    cmovne rsi, rax
+    xor edi, edi
+    xor edx, edx
+    call TextFromBytes
+    pop rcx
+    test rax, rax
+    je .LnotReady
+    mov byte ptr [rcx+0xd5], 1
+.LnotReady:
+    ret
+remove_three: .asciz "Remove P3? X/O"
+remove_four: .asciz "Remove P4? X/O"
+
+# Only P1 may select a removal. Require a separate confirm edge after
+# the prompt is ready, with no equipment, lock or page modifier held.
+handle_menu:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r13, rdi
+    mov r15, rsi
+    xor edi, edi
+    xor esi, esi
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LclearMenu
+    mov rbx, rax
+    movzx r14d, byte ptr [r15+0xd2]
+    test r14d, r14d
+    je .LcheckModifiers
+    mov esi, 14
+    call host_press
+    test al, al
+    jne .LcancelRemoval
+    mov esi, 8
+    call host_press
+    test al, al
+    jne .LcancelRemoval
+    mov esi, 15
+    call host_press
+    test al, al
+    jne .LcancelRemoval
+.LcheckModifiers:
+    xor r12d, r12d
+.LmodifierLoop:
+    lea rax, [rip+menu_modifiers]
+    movzx esi, byte ptr [rax+r12]
+    mov rdi, rbx
+    xor edx, edx
+    call MappedButton
+    test al, al
+    jne .LskipRemoval
+    inc r12d
+    cmp r12d, 4
+    jb .LmodifierLoop
+    test r14d, r14d
+    je .LopenPrompt
+    cmp byte ptr [r15+0xd5], 1
+    jne .LmenuUsed
+    mov esi, 13
+    call host_press
+    test al, al
+    je .LmenuUsed
+    mov rdi, r15
+    mov esi, r14d
+    call leave_slot
+    lea rcx, [r14+r14*2]
+    mov byte ptr [r15+rcx+0xcd], 30
+.LcancelRemoval:
+    mov byte ptr [r15+0xd2], 0
+    mov byte ptr [r15+0xd5], 0
+    jmp .LmenuUsed
+.LopenPrompt:
+    mov esi, 18
+    call host_press
+    movzx r12d, al
+    mov esi, 20
+    call host_press
+    cmp al, r12b
+    je .LmenuMove
+    mov r14d, 3
+    sub r14d, r12d
+    mov esi, r14d
+    call find_extra
+    test rax, rax
+    je .LmenuMove
+    mov rdi, rax
+    xor esi, esi
+    call IsDead
+    test al, al
+    jne .LmenuMove
+    mov [r15+0xd2], r14b
+    mov byte ptr [r15+0xd5], 0
+    jmp .LmenuUsed
+.LskipRemoval:
+    test r14d, r14d
+    jne .LcancelRemoval
+.LmenuMove:
+.LclearMenu:
+    xor eax, eax
+    jmp .LmenuEnd
+.LmenuUp:
+    mov esi, -1
+    jmp .LmenuChoose
+.LmenuDown:
+    mov esi, 1
+.LmenuChoose:
+    add esi, [r13+0x98]
+    mov rdi, r13
+    xor edx, edx
+    call SetSelection
+.LmenuUsed:
+    mov eax, 1
+.LmenuEnd:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+host_press:
+    mov rdi, rbx
+    xor edx, edx
+    jmp Pressed
+menu_modifiers: .byte 5,6,11,12

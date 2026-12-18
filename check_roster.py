@@ -98,6 +98,15 @@ def invoke(name,**values):
 def service(uc,pc,size,label):
     assert r('rsp')%16==8,(hex(pc),label)
     a,b,c=r('rdi'),r('rsi'),r('rdx')
+    if label=='OriginalKey':return finish(False)
+    if label=='SetSelection':
+        assert a==H
+        put(a+0x98,b,4)
+        return finish()
+    if label=='PrivateMaterial':return finish(a)
+    if label=='MaterialFloat':
+        events.append(('material',a,r('xmm0') & 0xffffffff))
+        return finish()
     if label=='CurrentMap':return finish(D)
     if label=='NewMapInit':return finish(D+0xa00)
     if label=='GetTransform':return finish(a)
@@ -173,29 +182,30 @@ def service(uc,pc,size,label):
     if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
-for label in ('OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
     edges.clear()
     edges.update((i,2) for i in down)
     invoke('level_tick',rdi=L)
-def check_protected_exit(i):
-    global paused, held, edges
+def confirmed_leave(i):
+    global paused
     held.update([(i,5),(i,6)])
-    for _ in range(59):tick()
-    assert actor(i)
-    tick()
+    for _ in range(90):tick()
     held.clear()
     assert actor(i)
     paused=True
-    held={(0,6)}
-    edges={(0,18 if i==2 else 20)}
-    assert invoke('pause_shortcuts')
-    paused=False
-    held.clear()
+    edges.add((0,18 if i==2 else 20))
+    assert invoke('pause_shortcuts',rbx=H)
+    assert actor(i)
+    assert invoke('profile_prompt',rsi=i).to_bytes(8,'little')==b'Remove P'
     edges.clear()
+    edges.add((0,13))
+    assert invoke('pause_shortcuts',rbx=H)
     assert not actor(i)
+    paused=False
+    edges.clear()
 count=0
 for plane,second,order in itertools.product([0,1],[False,True],[(2,3),(3,2)]):
     reset(second)
@@ -213,7 +223,7 @@ for plane,second,order in itertools.product([0,1],[False,True],[(2,3),(3,2)]):
         assert names==tags
         activate(1)
     for _ in range(61):tick()
-    check_protected_exit(order[0])
+    confirmed_leave(order[0])
     assert mask()==15^(1<<order[0])
     assert events[-2:]==[('leave',order[0]),('clear',order[0])]
     tick(order[0])
@@ -221,7 +231,7 @@ for plane,second,order in itertools.product([0,1],[False,True],[(2,3),(3,2)]):
     for _ in range(30):tick()
     tick(order[0])
     assert mask()==15
-    check_protected_exit(order[1])
+    confirmed_leave(order[1])
     assert actor(0) and actor(1) and actor(order[0]) and not actor(order[1])
     count+=1
 reset()
@@ -290,26 +300,34 @@ for i in (1,2,3):
 reset()
 tick(2,3)
 for _ in range(60):tick()
-check_protected_exit(3)
+confirmed_leave(3)
 assert get(P+0x2d,1)==4
 for _ in range(40):tick()
 assert mask()==5
 print('PASS first entry HP, normal revival, repeated entry, connected opt-in, retry and explicit leave')
 
-for modifier,side,removed in ((6,18,2),(12,20,3)):
+for modifier,side,removed in itertools.product((5,6,11,12),(18,20),(2,3)):
     reset(True)
     tick(2,3)
     paused=True
-    edges={(0,side)}
-    assert not invoke('pause_shortcuts')
     held={(0,modifier)}
+    edges={(0,side)}
+    assert not invoke('pause_shortcuts',rbx=H) and mask()==15
+    held.clear()
     edges={(0,18),(0,20)}
-    assert not invoke('pause_shortcuts')
+    assert not invoke('pause_shortcuts',rbx=H)
     edges={(0,side)}
     blocked=True
-    assert not invoke('pause_shortcuts') and mask()==15
+    assert not invoke('pause_shortcuts',rbx=H) and mask()==15
     blocked=False
-    assert invoke('pause_shortcuts') and mask()==(15^(1<<removed))
+    assert invoke('pause_shortcuts',rbx=H) and mask()==15
+    edges={(0,13)}
+    assert invoke('pause_shortcuts',rbx=H) and mask()==15
+    edges={(0,14)}
+    assert invoke('pause_shortcuts',rbx=H) and mask()==15
+    edges.clear()
+    paused=False
+    confirmed_leave(removed)
     assert events[-1]==('clear',removed)
     assert get(P+0x2d,1)==12^(1<<removed)
     assert get(L+0xcd+3*removed,1)==30
@@ -463,3 +481,22 @@ put(P+0x30,B)
 invoke('clear_session')
 assert get(P+0x2c,4)==0xff and get(P+0x30)==B
 print('PASS controller ownership, unassigned controller, empty candidate and session boundaries')
+
+for i in range(4):
+    reset()
+    put(symbols['RecolorReady'],1,1)
+    put(symbols['RecolorName'],L)
+    put(H+0x70,players[i])
+    for field,array in ((0xa8,B),(0x120,D)):
+        put(H+field,array)
+        put(array+0x18,3)
+        put(array+0x20,array+0x200)
+        put(array+0x28,0)
+        put(array+0x30,array+0x300)
+        for layer in (0x200,0x300):put(array+layer+0x10,1)
+    put(H+0x510,1)
+    invoke('remember_chalice',r14=H,rax=H+0x500)
+    assert get(H+0x168)==H+0x500
+    expected=[B+0x200,B+0x300,D+0x200,D+0x300,H+0x500] if i>=2 else []
+    assert events==[('material',renderer,0x3f800000 if i==3 else 0) for renderer in expected]
+print('PASS main, aim and jump palettes, missing layers and native slot isolation')
