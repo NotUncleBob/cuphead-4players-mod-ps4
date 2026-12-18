@@ -1476,17 +1476,33 @@ update_slot:
     mov byte ptr [r14+1], 0
     jmp .LslotDone
 .LrequestJoin:
+    # Restore only a returning volunteer with a connected controller.
+    mov rax, [rip+ManagerType]
+    mov rax, [rax+0xa0]
+    movzx edx, byte ptr [rax+0x2d]
+    movzx eax, byte ptr [r15+0xd7]
+    not eax
+    and eax, edx
+    bt eax, r12d
+    jc .LoptedIn
     mov rdi, rbx
     mov esi, 2
     xor edx, edx
     call Pressed
     test al, al
     je .LslotDone
+.LoptedIn:
     mov rdi, r15
     mov esi, r12d
     call create_slot
     test al, al
     je .LslotDone
+    mov rdx, [rip+ManagerType]
+    mov rdx, [rdx+0xa0]
+    mov ecx, r12d
+    mov eax, 1
+    shl eax, cl
+    or byte ptr [rdx+0x2d], al
     mov byte ptr [r14+2], 60
 .LslotDone:
     pop r15
@@ -1545,6 +1561,13 @@ leave_slot:
     jne .LleaveDone
     mov esi, r14d
     call retire_one
+    mov rdx, [rip+ManagerType]
+    mov rdx, [rdx+0xa0]
+    mov ecx, r14d
+    mov eax, 1
+    shl eax, cl
+    not eax
+    and byte ptr [rdx+0x2d], al
     mov byte ptr [r15+0x114], 1
     mov dword ptr [r15+0x110], 0
 .LleaveDone:

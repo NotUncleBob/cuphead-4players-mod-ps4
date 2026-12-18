@@ -214,3 +214,40 @@ assert invoke('living_anchor',rdi=A)==players[3]
 dead.add(3)
 assert invoke('living_anchor',rdi=A)==0
 print('PASS',count,'ordered join/leave sequences, both modes, controller gap, blocked input, failed creation, simultaneous joins and survivor selection')
+
+reset()
+tick(3)
+assert get(P+0x2d,1)==8
+reset()
+put(P+0x2d,8,1)
+connected.remove(3)
+tick()
+assert mask()==1
+connected.add(3)
+tick()
+assert mask()==9
+tick()
+assert len(events)==3
+for i in (1,2,3):
+    reset()
+    activate(i)
+    stats=players[i]+0x300
+    put(players[i]+0x68,stats)
+    maximum=3 if i==1 else 4
+    put(stats+0x70,maximum,4)
+    invoke('note_initial_join',rdi=players[i])
+    invoke('set_join_hp',rbx=stats)
+    assert get(stats+0x74,4)==maximum
+    invoke('set_join_hp',rbx=stats)
+    assert get(stats+0x74,4)==1
+    invoke('note_initial_join',rdi=players[i])
+    invoke('set_join_hp',rbx=stats)
+    assert get(stats+0x74,4)==1
+reset()
+tick(2,3)
+for _ in range(60):tick()
+leave_by_chord(3)
+assert get(P+0x2d,1)==4
+for _ in range(40):tick()
+assert mask()==5
+print('PASS first entry HP, normal revival, repeated entry, connected opt-in, retry and explicit leave')
