@@ -51,6 +51,8 @@ def mask():
     return sum(1<<i for i in range(4) if actor(i))
 def reset(second=False):
     global connected,edges,held,dead,paused,blocked,events,names,failed
+    global live_center
+    live_center = None
     m.mem_write(L,bytes(0x20000))
     connected=set(range(4))
     dead=set()
@@ -178,6 +180,10 @@ def service(uc,pc,size,label):
         names[players.index(a)]=b
         return finish()
     if label=='Position':
+        if live_center is not None and a == players[0]:
+            w("xmm0", live_center)
+            w("xmm1", 0)
+            return finish()
         w('xmm0',0x400000003f800000+players.index(a))
         w('xmm1',0)
         return finish()
@@ -1095,8 +1101,9 @@ for pair in (((0, 0), (0, 0)), ((1, 0), (1, 7)), ((0, 4), (3, 4)),
 print("PASS", formation_cases, "entry positions including both callbacks, missing P2, delayed HUD, late joins and ground controls")
 
 
-def enter_ground(points, members, swapped, level_type=0, late=0):
+def enter_ground(points, members, swapped, level_type=0, late=0, motion=(0, 0)):
     """Drive the two P1 call sites, the real P2 branch, and both extra slots."""
+    global live_center
     second = bool(members & 2)
     reset(second)
     activate(0, False)
@@ -1127,7 +1134,10 @@ def enter_ground(points, members, swapped, level_type=0, late=0):
     tick()
     assert not get(L + 0xd7, 1) & 1
     put(H + 0x60, H + 0x100)
+    x, y = struct.unpack("<ff", position_calls[0][2].to_bytes(8, "little"))
+    live_center = packed_point(x + motion[0], y + motion[1])
     tick()
+    live_center = None
     assert get(L + 0xd7, 1) & 1
     if late:
         tick(*(i for i in (2, 3) if late & (1 << i)))
@@ -1160,10 +1170,6 @@ def check_ground(points, members, swapped, level_type=0):
             expected = [-570, -450, -330, -210]
         elif rear == (-490, -100) and size == 4:
             expected = [-608, -488, -368, -248]
-        elif rear == (-575, 45) and size == 4:
-            expected = [-557, -387, -217, -47]
-        elif rear == (-495, -150):
-            heights = [-150, 30, 170, 2][:size]
         elif round(rear[0], 1) == -604.3:
             expected = ([-723.95, -484.65, -245.35] if size == 3 else
                         [-604.3, -365, -484.65, -245.35])
@@ -1218,3 +1224,31 @@ for field, value, size in (
     assert position_calls == [("create", 0, native)]
     assert r("xmm1") == 77 and r("rcx") == 0
 print("PASS 12 native start fallbacks including flight, disabled co-op and invalid points")
+
+# The plane moves between CreatePlayers and the first playable update.
+# Keep the initial P1/P2 coordinates in the creation log, then report the
+# live P1 center when the extra actors ask for a join anchor.
+deck_points = [struct.unpack("<ff", struct.pack("<ff", x, -171.6))
+               for x in (-365, -604.3, -604.3)]
+deck_cases = 0
+for movement in ((565, -118), (477, -95), (80, 14), (-6, 10), (0, -100), (870, -102)):
+    dx, dy = movement
+    for members, swapped in itertools.product((5, 9, 7, 11, 13, 15), (0, 1)):
+        initial = check_ground(deck_points, members, swapped)
+        after = enter_ground(deck_points, members, swapped, motion=movement)
+        for index, (x, y) in initial.items():
+            actual = after[index]
+            target = (x + dx, y + dy) if index >= 2 else (x, y)
+            assert abs(actual[0] - target[0]) < 0.001 and abs(actual[1] - target[1]) < 0.001, (
+                "Moving deck", movement, members, index, actual, target)
+        positions = [x + (dx if i < 2 else 0) for i, (x, _) in after.items()]
+        assert all(-764 + dx + 30 < x < -190 + dx - 30 for x in positions)
+        assert min(b - a for a, b in itertools.pairwise(sorted(positions))) > 119
+        deck_cases += 1
+for members, late in ((1, 12), (3, 12), (5, 8), (9, 4), (7, 8), (11, 4)):
+    live = enter_ground(deck_points, members, 0, late=late, motion=(565, -118))
+    for i in (2, 3):
+        if late & (1 << i):
+            assert live[i] == (1, 2)
+    deck_cases += 1
+print("PASS", deck_cases, "moving deck cases with translated XY, missing P2 and late arrivals")

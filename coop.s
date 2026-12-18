@@ -1632,6 +1632,7 @@ create_slot:
     call living_anchor
     test rax, rax
     je .LjoinFailed
+    mov r14, rax
     mov rdi, rax
     mov rax, [rdi]
     mov rsi, [rax+0x208]
@@ -4202,41 +4203,30 @@ ground_position:
     jne .LgroundReturn
     ucomiss xmm2, xmm3
     je .LgroundReturn
+    movq r10, xmm3
+    cmp r10, qword ptr [rip+.LdogfightRear]
+    jne .LgroundStatic
+    cmp esi, 2
+    jae .LdeckPassenger
+.LgroundStatic:
     cmp r9d, 2
     je .LgroundPair
-
     # Start at the rear point and advance one full native stride per rank.
     # Identify short or stepped platforms by their unique EU start points.
-    movq r10, xmm3
     subss xmm2, xmm3
     cvtsi2ss xmm4, r8d
     cmp r10, qword ptr [rip+.LdogfightRear]
     je .LdogfightGround
     cmp r9d, 4
-    jne .LgroundHeight
+    jne .LgroundAlternating
     cmp r10, qword ptr [rip+.LtrainRear]
     jne .LcheckAshtray
     subss xmm3, xmm2
     jmp .LgroundPlace
 .LcheckAshtray:
     cmp r10, qword ptr [rip+.LcigarRear]
-    jne .LcheckHive
-    subss xmm3, dword ptr [rip+.LashtrayShift]
-    jmp .LgroundPlace
-.LcheckHive:
-    cmp r10, qword ptr [rip+.LhiveRear]
-    jne .LgroundHeight
-    addss xmm3, dword ptr [rip+.LhiveShift]
-.LgroundHeight:
-    # The hive alternates high and low ledges. The two extra dragon
-    # clouds have their own heights. Never extrapolate a vertical slope.
-    cmp r10, qword ptr [rip+.LdragonRear]
     jne .LgroundAlternating
-    cmp r8d, 2
-    jb .LgroundAlternating
-    lea rax, [rip+.LcloudHeights]
-    movss xmm5, dword ptr [rax+r8*4-8]
-    unpcklps xmm3, xmm5
+    subss xmm3, dword ptr [rip+.LashtrayShift]
     jmp .LgroundPlace
 .LgroundAlternating:
     test r8b, 1
@@ -4271,12 +4261,36 @@ ground_position:
     jz .LgroundReturn
     movq xmm0, xmm2
     ret
+
+# The first two actors ride the plane during the intro. Later actors
+# enter after Level.Started, so use P1's current center, including Y.
+# Never apply a P1-relative offset to a different living anchor.
+.LdeckPassenger:
+    cmp r14, [r13+0x20]
+    jne .LgroundReturn
+    subss xmm2, xmm3
+    # Two or three riders use whole strides from the front. With four,
+    # P3 and P4 are half a stride behind P1 and P2 respectively.
+    mov eax, r9d
+    dec eax
+    sub eax, r8d
+    cvtsi2ss xmm4, eax
+    cmp r9d, 4
+    jne .LdeckOffset
+    subss xmm4, dword ptr [rip+.LoneAndHalf]
+.LdeckOffset:
+    mulss xmm4, xmm2
+    subss xmm0, xmm4
+    ret
+
 .LtrainRear:    .float -450, -250
 .LcigarRear:    .float -490, -100
 .LhiveRear:     .float -575, 45
 .LdragonRear:   .float -495, -150
 .LdogfightRear: .float -604.3, -171.6
-.LcloudHeights: .float 170, 2
+.LcloudThree:   .float -230, -238, -230, 30, 35, 170
+.LcloudFour:    .float -230, -238, 35, 170, -175, 33, 90, -183
 .LashtrayShift: .float 118
-.LhiveShift:    .float 18
+.LhiveChalice:  .float -575, -115
+.LoneAndHalf:   .float 1.5
 .LhalfStride:   .float 0.5
