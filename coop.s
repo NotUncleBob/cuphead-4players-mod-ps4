@@ -2880,6 +2880,10 @@ upper_position:
 
 .section .padowner,"ax"
     jmp preserve_owner
+.section .slotreset,"ax"
+    jmp slot_reset
+.section .titlereset,"ax"
+    jmp title_reset
 
 .section .roster,"ax"
 # CheckForControllerPress and CheckForUnconnectedControllerPress meet

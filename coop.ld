@@ -203,6 +203,8 @@ SECTIONS {
   .format 0x6e3390 : { *(.format) }
   .inputs 0x6e67d7 : { *(.inputs) }
   .padowner 0x6e8181 : { *(.padowner) }
+  .slotreset 0x6ea500 : { *(.slotreset) }
+  .titlereset 0x6ea890 : { *(.titlereset) }
   .clear 0x6eed7a : { *(.clear) }
   .randomactor 0x6eedf5 : { *(.randomactor) }
   .firstactor 0x6ef35c : { *(.firstactor) }

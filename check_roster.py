@@ -101,6 +101,8 @@ def service(uc,pc,size,label):
     if label=='CurrentMap':return finish(D)
     if label=='NewMapInit':return finish(D+0xa00)
     if label=='GetTransform':return finish(a)
+    if label=='OwnsController':
+        return finish(bindings.get(pads.index(a))==b)
     if label=='RandomInt':
         assert b==0 and 0<=roll<c
         return finish(roll)
@@ -171,7 +173,7 @@ def service(uc,pc,size,label):
     if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
-for label in ('RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -438,3 +440,17 @@ reset()
 assert invoke('party_array')==0
 assert not invoke('multi')
 print('PASS',cases,'survivor and camera combinations, including missing actors, negative height, revive and no survivors')
+
+reset()
+bindings={2:0x3220030,3:0x3220040}
+assert invoke('second_candidate',rdi=0)==0
+assert invoke('second_candidate',rdi=0x3220020)==0x3220020
+for value in bindings.values():
+    assert invoke('second_candidate',rdi=value)==0
+bindings.pop(3)
+assert invoke('second_candidate',rdi=0x3220040)==0x3220040
+put(P+0x2c,0xffffffff,4)
+put(P+0x30,B)
+invoke('clear_session')
+assert get(P+0x2c,4)==0xff and get(P+0x30)==B
+print('PASS controller ownership, unassigned controller, empty candidate and session boundaries')
