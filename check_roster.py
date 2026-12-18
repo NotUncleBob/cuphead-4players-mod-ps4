@@ -736,6 +736,92 @@ for x in (0.625, 0.64):
     assert door_key(3) == (x == 0.625)
 print('PASS', camera_cases, 'map camera configurations, 512 smooth steps, held join, inactive slots and fractional prompts')
 
+# Run the late map update with the same renderer ordering as the prefab.
+# Include the branch back into the game's motor for the ladder case.
+def check_map_sprites():
+    base = 0x31e0000
+    motor, animation, rows, original = (base+i*0x400 for i in range(4))
+    renderers = [base+0x1000+i*0x40 for i in range(32)]
+    sprites = [base+0x2000+i*0x40 for i in range(32)]
+    texture = base+0x3000
+    calls = []
+    exposed = {}
+    def render_service(cpu, pc, size, label):
+        assert r('rsp') % 16 == 8
+        a, b = r('rdi'), r('rsi')
+        if label == 'MapLateContinue':
+            assert a == motor and r('rax') == get(motor+0x60)
+            assert bool(r('eflags') & 64) == (not r('rax'))
+            return finish()
+        calls.append((label, a, b))
+        if label == 'GameTime':
+            w('xmm0', int.from_bytes(struct.pack('<f', now), 'little'))
+            return finish()
+        if label == 'ReadSprite':
+            return finish(sprites[renderers.index(a)])
+        if label == 'SpriteTexture':
+            return finish(texture if loaded or sprites.index(a) >= 30 else 0)
+        if label == 'SetVisible':
+            exposed[a] = b
+        elif label in ('ReadLayer', 'ReadOrder'):
+            assert a == original
+            return finish(0x123456 if label == 'ReadLayer' else 73)
+        return finish()
+
+    services = ['MapLateContinue', 'GameTime', 'ReadSprite', 'WriteSprite', 'SpriteTexture',
+                'SetMirror', 'ReadLayer', 'WriteLayer', 'ReadOrder', 'WriteOrder', 'SetVisible']
+    hooks = [m.hook_add(UC_HOOK_CODE, render_service, user_data=label,
+                        begin=symbols[label], end=symbols[label]) for label in services]
+    check_map_setup()
+    put(texture+16, 1)
+    put(original+16, 1)
+    put(animation+0xa0, rows)
+    put(animation+0xc0, original)
+    put(rows+0x18, 32)
+    for index, item in enumerate(renderers):
+        put(rows+32+8*index, item)
+        put(item+16, 1)
+    invoke('map_late_update', rdi=motor)
+    for i in (0, 1):
+        put(motor+0x60, players[i])
+        put(players[i]+0x80, animation)
+        invoke('map_late_update', rdi=motor)
+    assert not calls
+    n = 0
+    for i, movement, direction, loaded in itertools.product((2, 3), (0, 1), (-1, 0, 1), (False, True)):
+        put(motor+0x60, players[i])
+        put(players[i]+0x80, animation)
+        put(players[i]+0x64, 3 if direction == 0 else 0, 4)
+        put(animation+0xbc, movement, 4)
+        put(animation+0xd0, direction & 0xffffffff, 4)
+        for frame in range(16 if movement else 10):
+            now = (frame+0.25)/(24 if movement else 12)
+            calls.clear()
+            exposed.clear()
+            invoke('map_late_update', rdi=motor)
+            target = renderers[i if loaded else i+28]
+            assert exposed == {original: 0, renderers[i]: int(loaded), renderers[i+28]: int(not loaded)}
+            assert ('WriteLayer', target, 0x123456) in calls and ('WriteOrder', target, 73) in calls
+            flips = [c for c in calls if c[0] == 'SetMirror']
+            assert flips == ([('SetMirror', target, int(direction < 0))] if direction else [])
+            image = sprites[frame + (14 if movement else 4)]
+            writes = [c for c in calls if c[0] == 'WriteSprite']
+            assert writes == ([('WriteSprite', target, image)] if loaded else [])
+            n += 1
+    for address, bad in ((animation+0xc0, 0), (animation+0xa0, 0), (rows+0x18, 2),
+                         (renderers[3]+16, 0), (texture+16, 0)):
+        old = get(address)
+        put(address, bad)
+        exposed.clear()
+        invoke('map_late_update', rdi=motor)
+        assert not exposed
+        put(address, old)
+    for hook in hooks:
+        m.hook_del(hook)
+    print('PASS', n, 'map sprite cases, original slots, mirror, layering, fallback, ladder and incomplete objects')
+
+check_map_sprites()
+
 # Revive P1 first, middle and last, with all three possible teammates.
 sequences=0
 for rescuer in (2,3):

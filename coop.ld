@@ -205,6 +205,17 @@ ChildByIndex = 0x15cb8a0;
 ReadController = 0x1650f30;
 SetController = 0x1650f80;
 IsPaused = 0x2b02f0;
+MapLateContinue = 0x335e87;
+GameTime = 0x15c7fe0;
+ReadSprite = 0x15c44c0;
+WriteSprite = 0x15c4560;
+SpriteTexture = 0x15c41a0;
+SetMirror = 0x15c4850;
+ReadLayer = 0x15bcb80;
+WriteLayer = 0x15bcbd0;
+ReadOrder = 0x15bcc30;
+WriteOrder = 0x15bcc80;
+SetVisible = 0x15bc960;
 SECTIONS {
   .survive 0x22e2c7 : { *(.survive) }
   .tick 0x22e32d : { *(.tick) }
@@ -255,6 +266,7 @@ SECTIONS {
   .dialogue_press4 0x3151f1 : { *(.dialogue_press4) }
   .dialogue_press5 0x315771 : { *(.dialogue_press5) }
   .maptick 0x335708 : { *(.maptick) }
+  .mapdraw 0x335e80 : { *(.mapdraw) }
   .popup_press1 0x362503 : { *(.popup_press1) }
   .popup_press2 0x36253f : { *(.popup_press2) }
   .popup_press3 0x3625b1 : { *(.popup_press3) }

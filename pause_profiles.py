@@ -1,4 +1,4 @@
-"""Build both four-row pause panels using the map's own portrait sprite."""
+"""Build both four-row pause panels and link the map players to the DLC atlas."""
 from pathlib import Path
 import argparse,struct,hashlib
 if not __debug__:raise RuntimeError("Run Python without -O to enable validation.")
@@ -64,6 +64,119 @@ class Objects:
 art=Objects(mapfile)
 assert art.kind[390]==213 and text_at(art.obj[390],0)=='tooltip_chalice'
 assert struct.unpack_from('<2f',art.obj[390],28)==(544.,544.)
+
+def map_art(panel):
+ """Reference the player's existing DLC atlases in the map prefab."""
+ import re
+ source=(media/'sharedassets8.assets').read_bytes()
+ assert sha(source) in {
+  '86632c534ce82121b5f5729b66cad892b7e0293d9eecf22ef9f9d0d0b51a0eda',
+  'bc2a40da683d87b4e6f35dcc96058383b470d16516678182004f46c9d337e746'}
+ level=Objects(source)
+ world=Objects(panel)
+ assert world.deps[1]==level.deps[1]=='globalgamemanagers.assets'
+ assert level.deps[7]=='sharedassets3.assets'
+ # Do not introduce a reverse dependency on the level, a second atlas,
+ # or any texture data. Only the render keys, geometry and tags are needed.
+ objects=dict(world.obj)
+ types=dict(world.typ)
+ def add(template,data):
+  i=max(objects)+1
+  objects[i]=data
+  types[i]=world.typ[template]
+  return i
+ assert text_at(world.obj[1688],0)=='world_map_chalice_win_0001'
+ assert text_at(level.obj[10],0)=='ChaliceRecolor'
+ assert struct.unpack_from('<iq',level.obj[10],20)==(1,14)
+ shader=level.obj[10]
+ factor=shader.index(txt('_RecolorFactor'))+len(txt('_RecolorFactor'))
+ assert rd(shader,factor,'f')==0.0
+ materials=[]
+ for gold in (0,1):
+  mat=bytearray(shader)
+  setv(mat,factor,'f',float(gold))
+  materials.append(add(2,mat))
+ # Follow the order of the original clips, including the extra zero
+ # in the native name of the tenth running frame.
+ frames=[]
+ for action,count,clip in [('idle',10,151),('run',16,194)]:
+  names={}
+  for i,v in level.obj.items():
+   if level.kind[i]!=213:continue
+   match=re.fullmatch('chalice_'+action+'_([0-9]+)',text_at(v,0))
+   if not match:continue
+   index=int(match.group(1))
+   assert index not in names
+   names[index]=i
+  ids=[names[j] for j in range(1,count+1)]
+  assert len(names)==count and b''.join(map(ref,ids)) in level.obj[clip]
+  for i in ids:
+   sprite=level.obj[i]
+   pos=sprite.index(txt('Chalice'))
+   assert rd(sprite,pos-4)==1 and sprite[pos+12:pos+48]==bytes(36)
+   assert rd(sprite,align(4+rd(sprite,0),4)+40,'f')==1.0
+   frames.append(add(1688,sprite))
+ # Preserve the portal's two original entries. Two presenters follow,
+ # then the disabled frame references and two native map loading poses.
+ parent=3080
+ animation=5082
+ t=world.obj[parent]
+ links=world.obj[animation]
+ assert rd(t,52)==7 and t[-12:]==ref(0)
+ assert rd(links,72)==2 and links[76:100]==ref(3205)+ref(3209)
+ assert world.obj[3096][52:]==bytes(4)+ref(parent)
+ assert world.obj[2681][-1]==1 and world.obj[3210][120:132]==ref(0)
+ child_ids=[]
+ renderers=[]
+ for index in range(2,32):
+  go,transform,renderer=range(max(objects)+1,max(objects)+4)
+  holder=4<=index<30
+  actor=not holder and index<4
+  # Inactive holders give the prefab typed sprite references. Only one
+  # presentation renderer is ever enabled on a joined extra player.
+  node=world.obj[2681][:4]+ref(transform)+ref(renderer)+world.obj[2681][28:32]
+  node+=txt('MapPose'+str(index))+world.obj[2681][-3:-1]+bytes([int(not holder)])
+  assert add(2681,node)==go
+  tr=bytearray(world.obj[3096])
+  tr[:12]=ref(go)
+  if actor:
+   # Match the feet and the roughly 0.92 unit height of the map walk.
+   setv(tr,28,'3f',0.,-0.10,0.)
+   setv(tr,40,'3f',1/172,1/172,1.)
+  assert add(3096,tr)==transform
+  view=bytearray(world.obj[3210])
+  view[:12]=ref(go)
+  view[12]=0
+  view[120:132]=ref(frames[index-4] if holder else (0 if actor else 1688))
+  if not holder:view[60:72]=ref(materials[index&1])
+  assert add(3210,view)==renderer
+  child_ids.append(transform)
+  renderers.append(renderer)
+ objects[parent]=t[:52]+struct.pack('<I',7+len(child_ids))+t[56:-12]+b''.join(map(ref,child_ids))+t[-12:]
+ objects[animation]=links[:72]+struct.pack('<I',32)+links[76:100]+b''.join(map(ref,renderers))+links[100:]
+ data=world.build(objects,types)
+ check=Objects(data)
+ assert check.obj==objects and check.deps==world.deps
+ assert {i for i,v in world.obj.items() if check.obj[i]!=v}=={parent,animation}
+ assert len(check.obj)==len(world.obj)+118
+ assert all(check.kind[i]!=28 for i in set(check.obj)-set(world.obj))
+ assert check.obj[animation][76+32*12:]==links[100:]
+ for index,renderer in enumerate(renderers,2):
+  assert rd(check.obj[animation],80+index*12,'q')==renderer
+  view=check.obj[renderer]
+  assert check.kind[renderer]==212 and view[12]==0
+  node=check.obj[rd(view,4,'q')]
+  child=rd(node,8,'q')
+  assert node[16:28]==ref(renderer) and check.obj[child][-12:]==ref(parent)
+  assert rd(check.obj[parent],60+12*(index+5),'q')==child
+  if 4<=index<30:
+   assert not node[-1] and view[120:132]==ref(frames[index-4])
+  else:
+   mat=check.obj[rd(view,64,'q')]
+   assert node[-1] and rd(mat,factor,'f')==float(index&1)
+   assert view[120:132]==ref(0 if index<4 else 1688)
+ print('PASS map sprite links, 10 idle and 16 run frames, native loading poses and two independent materials')
+ return data
 
 def build_panel(filename,source,container,parent,rows,pattern,sprite_file):
  orig=Objects(source)
@@ -187,7 +300,8 @@ def build_panel(filename,source,container,parent,rows,pattern,sprite_file):
   if k:assert previous_end<top
   previous_end=name_y+height
   print('P',k+1,'portrait',round(top),round(bottom),'name',round(name_y),round(previous_end))
- print(filename,len(result),sha(result),'objects',len(allobj),'validated')
+ if not sprite_file:result=map_art(result)
+ print(filename,len(result),sha(result),'objects',len(Objects(result).obj),'validated')
  if args.emit:
   with (args.output/filename).open('xb') as output:
    output.write(result)

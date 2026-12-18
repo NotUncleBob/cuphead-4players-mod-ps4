@@ -64,6 +64,8 @@ ranges.update(equip4=(0x7b8a91,13,0,13))
 ranges.update(equip5=(0x79baf2,13,0,13))
 ranges.update(shopkeys=(0x2885a3,7,0,7))
 ranges.update(maptick=(0x335708,5,0,5))
+ranges.update(mapdraw=(0x335e80,7,0,7))
+assert orig[offset+0x335e80:offset+0x335e87].hex() == '488b47604885c0', 'Unexpected map motor update'
 ranges.update(mapfocus=(0x2ad040,8,0,8))
 assert orig[offset+0x2ad040:offset+0x2ad048].hex() == 'c5fb1045c84584e4', 'Unexpected map center branch'
 ranges.update(firstactor=(0x6ef35c,7,0,7))
@@ -173,5 +175,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='dc82026f84bf68001f54f470c0f88f91d6e07a1070418d4e75120b4bd5a359cc', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='d046bb9ff911cfbfa3d2d03913cfe1191696b73d68307dc56eb57b2784d99f8b', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)

@@ -2703,36 +2703,172 @@ map_add:
     mov [r14+r12+0x20], al
     mov rsi, [rsp]
     test rsi, rsi
-    je .LmapPaint
+    je .LmapBack
     mov rdi, r13
     xor edx, edx
     call WriteName
-.LmapPaint:
-    test rbx, rbx
-    je .LmapBack
-    mov rax, [rbx+0x80]
-    test rax, rax
-    je .LmapBack
-    mov rdi, [rax+0xc0]
-    test rdi, rdi
-    je .LmapBack
-    movabs rax, 0x3f4000003f800000
-    movabs rcx, 0x3f8000003e800000
-    cmp r12d, 2
-    je .LmapColor
-    movabs rax, 0x3f8000003ecccccd
-    movabs rcx, 0x3f8000003f400000
-.LmapColor:
-    movq xmm0, rax
-    movq xmm1, rcx
-    xor esi, esi
-    call Tint
     jmp .LmapBack
 .LmapFail:
     xor ebx, ebx
 .LmapBack:
     mov rax, rbx
     add rsp, 32
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# Run after the native animator, then restore the original ladder path.
+.section .mapdraw,"ax"
+    jmp map_late_update
+.section .menu,"ax"
+.global map_late_update
+map_late_update:
+    mov rax, [rdi+0x60]
+    test rax, rax
+    je MapLateContinue
+    mov ecx, [rax+0x68]
+    sub ecx, 2
+    cmp ecx, 1
+    ja .LmapMotor
+    push rdi
+    mov rdi, rax
+    call draw_map_partner
+    pop rdi
+    mov rax, [rdi+0x60]
+.LmapMotor:
+    test rax, rax
+    jmp MapLateContinue
+
+# Keep all references on the instantiated prefab. The first two array
+# entries are the original portal ghosts. Indices 2 and 3 select the
+# normal and gold renderers. The two loading poses are at 30 and 31.
+.global draw_map_partner
+draw_map_partner:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r12d, [rdi+0x68]
+    mov r14, [rdi+0x80]
+    test r14, r14
+    je .LmapDrawEnd
+    mov r13, [r14+0xc0]
+    test r13, r13
+    je .LmapDrawEnd
+    cmp qword ptr [r13+0x10], 0
+    je .LmapDrawEnd
+    mov r15, [r14+0xa0]
+    test r15, r15
+    je .LmapDrawEnd
+    cmp dword ptr [r15+0x18], 32
+    jne .LmapDrawEnd
+    mov rbx, [r15+r12*8+0x20]
+    mov r12, [r15+r12*8+0x100]
+    test rbx, rbx
+    je .LmapDrawEnd
+    test r12, r12
+    je .LmapDrawEnd
+    cmp qword ptr [rbx+0x10], 0
+    je .LmapDrawEnd
+    cmp qword ptr [r12+0x10], 0
+    je .LmapDrawEnd
+    xor edi, edi
+    call GameTime
+    mov eax, 0x41c00000
+    movd xmm1, eax
+    mulss xmm0, xmm1
+    cvttss2si eax, xmm0
+    cmp dword ptr [r14+0xbc], 1
+    je .LmapRun
+    shr eax, 1
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    mov eax, edx
+    jmp .LmapPose
+.LmapRun:
+    and eax, 15
+    add eax, 10
+.LmapPose:
+    mov rdi, [r15+rax*8+0x40]
+    test rdi, rdi
+    je .LmapLoading
+    cmp qword ptr [rdi+0x10], 0
+    je .LmapLoading
+    xor esi, esi
+    call ReadSprite
+    test rax, rax
+    je .LmapLoading
+    mov r15, rax
+    mov rdi, rax
+    xor esi, esi
+    call SpriteTexture
+    test rax, rax
+    je .LmapLoading
+    cmp qword ptr [rax+0x10], 0
+    je .LmapLoading
+    mov rdi, rbx
+    mov rsi, r15
+    xor edx, edx
+    call WriteSprite
+    jmp .LmapDisplay
+.LmapLoading:
+    # Keep a native map pose visible until the level atlas is ready.
+    xchg rbx, r12
+    mov rdi, rbx
+    xor esi, esi
+    call ReadSprite
+    test rax, rax
+    je .LmapDrawEnd
+    mov rdi, rax
+    xor esi, esi
+    call SpriteTexture
+    test rax, rax
+    je .LmapDrawEnd
+    cmp qword ptr [rax+0x10], 0
+    je .LmapDrawEnd
+.LmapDisplay:
+    # Read the native horizontal direction. Preserve facing when idle.
+    mov eax, [r14+0xd0]
+    test eax, eax
+    je .LmapLayer
+    shr eax, 31
+    mov esi, eax
+    mov rdi, rbx
+    xor edx, edx
+    call SetMirror
+.LmapLayer:
+    mov rdi, r13
+    xor esi, esi
+    call ReadLayer
+    mov rdi, rbx
+    mov esi, eax
+    xor edx, edx
+    call WriteLayer
+    mov rdi, r13
+    xor esi, esi
+    call ReadOrder
+    mov rdi, rbx
+    mov esi, eax
+    xor edx, edx
+    call WriteOrder
+    mov rdi, rbx
+    mov esi, 1
+    xor edx, edx
+    call SetVisible
+    mov rdi, r12
+    xor esi, esi
+    xor edx, edx
+    call SetVisible
+    mov rdi, r13
+    xor esi, esi
+    xor edx, edx
+    call SetVisible
+.LmapDrawEnd:
     pop r15
     pop r14
     pop r13
