@@ -1,3 +1,4 @@
+GhostContact = 0x6e1760;
 OriginalKey = 0x26b280;
 SetSelection = 0x7810a0;
 OwnerContinue = 0x6e8188;
@@ -202,6 +203,7 @@ SECTIONS {
   .padstate 0x2bf254 : { *(.padstate) }
   .maptick 0x335708 : { *(.maptick) }
   .loadout 0x6dfc40 : { *(.loadout) }
+  .ghostcheck 0x6e2b39 : { *(.ghostcheck) }
   .mapthird 0x6e332a : { *(.mapthird) }
   .format 0x6e3390 : { *(.format) }
   .inputs 0x6e67d7 : { *(.inputs) }

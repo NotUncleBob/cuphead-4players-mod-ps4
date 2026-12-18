@@ -3104,3 +3104,162 @@ menu_button:
 .LmenuButtonEnd:
     pop rbx
     ret
+
+
+
+# The floating ghost retains the original end-of-flight flag test. Only a
+# real, grounded-mode last survivor can initiate this secondary contact.
+.section .ghostcheck,"ax"
+    call check_ghost
+    test al, al
+.section .roster,"ax"
+check_ghost:
+    movzx eax, byte ptr [rbx+0x98]
+    test al, al
+    jne .LghostReturn
+    cmp dword ptr [rbx+0xac], 0
+    jne .LghostReturn
+    cmp dword ptr [rbx+0xa8], 10
+    jae .LghostReturn
+    cmp qword ptr [rbx+0xb0], 0
+    je .LghostReturn
+    cmp qword ptr [rbx+0xb8], 0
+    je .LghostReturn
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 24
+    mov r15, [rbx+0x68]
+    test r15, r15
+    je .LghostEnd
+    cmp qword ptr [r15+0x10], 0
+    je .LghostEnd
+    call party_array
+    test rax, rax
+    je .LghostEnd
+    mov r12, rax
+    mov rax, [rip+LevelType]
+    mov rax, [rax+0xa0]
+    mov rax, [rax]
+    cmp dword ptr [rax+0x6c], 0
+    jne .LghostEnd
+    cmp byte ptr [rax+0xf0], 0
+    jne .LghostEnd
+    mov ecx, [rbx+0x88]
+    cmp ecx, 3
+    ja .LghostEnd
+    mov rdi, [r12+rcx*8+0x20]
+    test rdi, rdi
+    je .LghostEnd
+    cmp qword ptr [rdi+0x10], 0
+    je .LghostEnd
+    cmp [rdi+0x80], ecx
+    jne .LghostEnd
+    xor esi, esi
+    call IsDead
+    test al, al
+    je .LghostEnd
+    xor edi, edi
+    call IsPaused
+    test al, al
+    jne .LghostEnd
+    xor edi, edi
+    xor esi, esi
+    call Interrupting
+    test al, al
+    jne .LghostEnd
+    xor r13d, r13d
+    xor r14d, r14d
+.LsoleCandidate:
+    mov rdi, [r12+r13*8+0x20]
+    test rdi, rdi
+    je .LnextCandidate
+    cmp qword ptr [rdi+0x10], 0
+    je .LnextCandidate
+    xor esi, esi
+    call IsDead
+    test al, al
+    jne .LnextCandidate
+    cmp r13d, 2
+    jb .LghostEnd
+    test r14, r14
+    jne .LghostEnd
+    mov r14, [r12+r13*8+0x20]
+    cmp [r14+0x80], r13d
+    jne .LghostEnd
+.LnextCandidate:
+    inc r13d
+    cmp r13d, 4
+    jb .LsoleCandidate
+    test r14, r14
+    je .LghostEnd
+    cmp byte ptr [r14+0x88], 0
+    jne .LghostEnd
+    # LevelPlayerMotor.Parrying must be active during a real dash.
+    mov rax, [r14+0xc0]
+    test rax, rax
+    je .LghostEnd
+    cmp qword ptr [rax+0x10], 0
+    je .LghostEnd
+    cmp byte ptr [rax+0x92], 0
+    je .LghostEnd
+    mov rax, [rax+0xc0]
+    test rax, rax
+    je .LghostEnd
+    mov eax, [rax+0x10]
+    dec eax
+    cmp eax, 2
+    ja .LghostEnd
+    mov rdi, r15
+    call world_point
+    test eax, eax
+    je .LghostEnd
+    movq [rsp], xmm0
+    mov rdi, r14
+    call world_point
+    test eax, eax
+    je .LghostEnd
+    movq xmm1, [rsp]
+    subps xmm0, xmm1
+    mulps xmm0, xmm0
+    movaps xmm1, xmm0
+    shufps xmm1, xmm1, 0x55
+    addss xmm0, xmm1
+    movss xmm1, [rip+contact_squared]
+    ucomiss xmm1, xmm0
+    jb .LghostEnd
+    # Use the native ghost lifecycle, including its own single-use guard,
+    # pre-revive event, health, animation and final revive notification.
+    mov rdi, rbx
+    xor esi, esi
+    xor edx, edx
+    call GhostContact
+.LghostEnd:
+    movzx eax, byte ptr [rbx+0x98]
+    add rsp, 24
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+.LghostReturn:
+    ret
+contact_squared: .float 2916.0
+
+# Read a live component's world coordinates for this frame only.
+world_point:
+    push rbx
+    xor esi, esi
+    call GetTransform
+    test rax, rax
+    je .LnoPoint
+    mov rdi, rax
+    xor esi, esi
+    call GetPosition
+    mov eax, 1
+    pop rbx
+    ret
+.LnoPoint:
+    xor eax, eax
+    pop rbx
+    ret

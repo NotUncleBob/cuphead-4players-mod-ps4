@@ -77,6 +77,7 @@ ranges.update(menu=(0x2be520,1872,0,1872))
 ranges.update(acceptone=(0x7832eb,5,0,5))
 ranges.update(accepttwo=(0x783254,5,0,5))
 ranges.update(cancelkey=(0x783062,5,0,5))
+ranges.update(ghostcheck=(0x6e2b39,7,0,7))
 b=Path("build/coop.elf").read_bytes()
 def section(i):return struct.unpack_from('<II4Q2I2Q',b,struct.unpack_from('<Q',b,40)[0]+64*i)
 N,table=struct.unpack_from('<HH',b,60);tab=section(table)[4]
@@ -105,5 +106,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='9e9b1fb589dfa72f42ab8946fadec6ce2ede615789a132a3b049feffd0fa26b7', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='40a91d3d1096ffe678e9484aea527695dc7eeb1ba030a5ff591562e389ad45d0', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)

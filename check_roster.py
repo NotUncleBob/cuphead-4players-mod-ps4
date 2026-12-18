@@ -115,6 +115,14 @@ def service(uc,pc,size,label):
     if label=='RandomInt':
         assert b==0 and 0<=roll<c
         return finish(roll)
+    if label=='GhostContact':
+        assert a==H and not get(a+0x98,1)
+        put(a+0x98,1,1)
+        events.append(('rescue',get(a+0x88,4)))
+        return finish()
+    if label=='GetPosition' and a in points:
+        w('xmm0',int.from_bytes(struct.pack('<ff',*points[a]),'little'))
+        return finish()
     if label=='GetPosition':
         i=players.index(a)
         w('xmm0',int.from_bytes(struct.pack('<ff',1.0+i,2.0-3*i),'little'))
@@ -182,7 +190,8 @@ def service(uc,pc,size,label):
     if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
-for label in ('PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+points={}
+for label in ('GhostContact','PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -520,3 +529,44 @@ for i in range(4):
     expected=[B+0x200,B+0x300,D+0x200,D+0x300,H+0x500] if i>=2 else []
     assert events==[('material',renderer,0x3f800000 if i==3 else 0) for renderer in expected]
 print('PASS main, aim and jump palettes, missing layers and native slot isolation')
+
+rescues=0
+for survivor in (2,3):
+    for target in range(4):
+        if target==survivor:continue
+        for case in ('contact','edge','far','diagonal','no dash','not parrying','no target','reviving','other alive','paused','blocked','exiting','plane','limit','missing event','dead','ending','invalid'):
+            reset(True)
+            tick(2,3)
+            dead=set(range(4))-{survivor}
+            player=players[survivor]
+            put(H+0x88,target,4)
+            put(H+0x68,D)
+            put(D+0x10,1)
+            put(H+0xb0,1)
+            put(H+0xb8,int(case!='missing event'))
+            put(H+0xa8,10 if case=='limit' else 1,4)
+            put(H+0x98,int(case=='exiting'),1)
+            put(L+0x6c,int(case=='plane'),4)
+            put(L+0xf0,int(case=='ending'),1)
+            put(player+0xc0,B+0x600)
+            put(B+0x610,1)
+            put(B+0x692,int(case!='not parrying'),1)
+            put(B+0x6c0,B+0x800)
+            put(B+0x810,int(case!='no dash'),4)
+            put(player+0x88,int(case=='reviving'),1)
+            if case=='other alive':dead.remove(next(i for i in dead if i!=target))
+            if case=='dead':dead.add(survivor)
+            if case=='no target':activate(target,False)
+            if case=='invalid':put(H+0x88,4,4)
+            paused=case=='paused'
+            blocked=case=='blocked'
+            posxy={'edge':(54,0),'far':(55,0),'diagonal':(42,42)}.get(case,(15,-10))
+            points={D:(0,0),player:posxy}
+            events.clear()
+            for _ in range(2):
+                assert invoke('check_ghost',rbx=H)==int(case in ('contact','edge','exiting'))
+            expected=[('rescue',target)] if case in ('contact','edge') else []
+            assert events==expected,(survivor,target,case,events)
+            rescues+=1
+points.clear()
+print('PASS',rescues,'last survivor ghost checks, dash window, distance, interruption, target and duplicate guards')
