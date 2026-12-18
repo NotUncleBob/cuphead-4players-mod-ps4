@@ -117,6 +117,12 @@ def service(uc,pc,size,label):
     if label=='RandomInt':
         assert b==0 and 0<=roll<c
         return finish(roll)
+    if label=='ActivateHeart':
+        assert a==D and get(D+0x68) and not get(H+0x98,1)
+        events.append(('spark',get(H+0x88,4)))
+        put(H+0x98,1,1)
+        events.append(('rescue',get(H+0x88,4)))
+        return finish()
     if label=='GhostContact':
         assert a==H and not get(a+0x98,1)
         put(a+0x98,1,1)
@@ -193,7 +199,7 @@ def service(uc,pc,size,label):
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
 points={}
-for label in ('NativeNear','GhostContact','PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('NativeNear','ActivateHeart','GhostContact','PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -536,7 +542,7 @@ rescues=0
 for survivor in (2,3):
     for target in range(4):
         if target==survivor:continue
-        for case in ('contact','edge','far','diagonal','no dash','not parrying','no target','reviving','other alive','paused','blocked','exiting','plane','limit','missing event','dead','ending','invalid'):
+        for case in ('contact','edge','far','diagonal','no dash','not parrying','no target','reviving','other alive','paused','blocked','exiting','plane','limit','missing event','dead','ending','invalid','disabled','native first','rescuer lost','listener missing','second frame pause'):
             reset(True)
             tick(2,3)
             dead=set(range(4))-{survivor}
@@ -544,6 +550,8 @@ for survivor in (2,3):
             put(H+0x88,target,4)
             put(H+0x68,D)
             put(D+0x10,1)
+            put(D+0x68,int(case!='listener missing'))
+            put(D+0x88,int(case!='disabled'),1)
             put(H+0xb0,1)
             put(H+0xb8,int(case!='missing event'))
             put(H+0xa8,10 if case=='limit' else 1,4)
@@ -565,13 +573,26 @@ for survivor in (2,3):
             posxy={'edge':(54,0),'far':(55,0),'diagonal':(42,42)}.get(case,(15,-10))
             points={D:(0,0),player:posxy}
             events.clear()
-            for _ in range(2):
-                assert invoke('check_ghost',rbx=H)==int(case in ('contact','edge','exiting'))
-            expected=[('rescue',target)] if case in ('contact','edge') else []
+            eligible=case in ('contact','edge','other alive','native first','rescuer lost','listener missing','second frame pause')
+            assert invoke('check_ghost',rbx=H)==int(case=='exiting')
+            assert not events
+            assert get(H+0x99,1)==(survivor if eligible else 0),(case,survivor,target)
+            if case=='native first':put(H+0x98,1,1)
+            if case=='rescuer lost':activate(survivor,False)
+            if case=='second frame pause':
+                paused=True
+                assert not invoke('check_ghost',rbx=H)
+                assert not events
+                paused=False
+            for _ in range(2):invoke('check_ghost',rbx=H)
+            expected=[]
+            if eligible and case not in ('native first','rescuer lost'):
+                if case!='listener missing':expected.append(('spark',target))
+                expected.append(('rescue',target))
             assert events==expected,(survivor,target,case,events)
             rescues+=1
 points.clear()
-print('PASS',rescues,'last survivor ghost checks, dash window, distance, interruption, target and duplicate guards')
+print('PASS',rescues,'ghost checks, both rescuers, native priority, distance, interruptions and duplicate guards')
 
 def check_map_setup():
     global native_near,points
@@ -639,3 +660,39 @@ for rule,i,j,local,near in itertools.product(range(4),(2,3),(2,3),(False,True),(
     assert not door_key(j)
     cases+=1
 print('PASS',cases,'map activation cases, independent distance and X, join key, prompt, state and native-only rules')
+
+# Revive P1 first, middle and last, with all three possible teammates.
+sequences=0
+for rescuer in (2,3):
+    for order in itertools.permutations(sorted(set(range(4))-{rescuer})):
+        reset(True)
+        tick(2,3)
+        dead=set(order)
+        points={D:(1,0)}
+        put(D+0x10,1)
+        put(D+0x68,1)
+        put(D+0x88,1,1)
+        for i in (2,3):
+            motor=B+0x400+(i-2)*0x300
+            put(players[i]+0x88,0,1)
+            put(players[i]+0xc0,motor)
+            put(motor+0x10,1)
+            put(motor+0x92,1,1)
+            put(motor+0xc0,motor+0x180)
+            put(motor+0x190,1,4)
+            points[players[i]]=(0 if i==rescuer else 500,0)
+        for target in order:
+            put(H+0x88,target,4)
+            put(H+0x68,D)
+            put(H+0xb0,1)
+            put(H+0xb8,1)
+            put(H+0x98,0,2)
+            events.clear()
+            assert not invoke('check_ghost',rbx=H) and get(H+0x99,1)==rescuer
+            assert invoke('check_ghost',rbx=H)
+            assert events==[('spark',target),('rescue',target)]
+            dead.remove(target)
+        assert not dead
+        sequences+=1
+points.clear()
+print('PASS',sequences,'rescue orders including P1 first, middle and last')

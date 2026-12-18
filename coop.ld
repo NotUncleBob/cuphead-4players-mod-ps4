@@ -1,3 +1,4 @@
+ActivateHeart = 0x3b1850;
 NativeNear = 0x25c360;
 GhostContact = 0x6e1760;
 OriginalKey = 0x26b280;

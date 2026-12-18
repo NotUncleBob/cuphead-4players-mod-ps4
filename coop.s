@@ -3116,8 +3116,9 @@ menu_button:
 
 
 
-# The floating ghost retains the original end-of-flight flag test. Only a
-# real, grounded-mode last survivor can initiate this secondary contact.
+# Let the normal parry run first. Track a pending contact in one byte
+# of the ghost's padding between exiting (0x98) and playerInput (0xa0).
+# Zero means no rescuer. The target ID is separate and can be zero (P1).
 .section .ghostcheck,"ax"
     call check_ghost
     test al, al
@@ -3178,48 +3179,48 @@ check_ghost:
     call Interrupting
     test al, al
     jne .LghostEnd
-    xor r13d, r13d
-    xor r14d, r14d
-.LsoleCandidate:
-    mov rdi, [r12+r13*8+0x20]
-    test rdi, rdi
+    movzx eax, byte ptr [rbx+0x99]
+    mov byte ptr [rbx+0x99], 0
+    mov [rsp+8], eax
+    mov r13d, 2
+.LrescueCandidate:
+    mov r14, [r12+r13*8+0x20]
+    test r14, r14
     je .LnextCandidate
-    cmp qword ptr [rdi+0x10], 0
+    cmp qword ptr [r14+0x10], 0
     je .LnextCandidate
+    cmp [r14+0x80], r13d
+    jne .LnextCandidate
+    cmp byte ptr [r14+0x88], 0
+    jne .LnextCandidate
+    cmp [rbx+0x88], r13d
+    je .LnextCandidate
+    mov rdi, r14
     xor esi, esi
     call IsDead
     test al, al
     jne .LnextCandidate
-    cmp r13d, 2
-    jb .LghostEnd
-    test r14, r14
-    jne .LghostEnd
-    mov r14, [r12+r13*8+0x20]
-    cmp [r14+0x80], r13d
-    jne .LghostEnd
-.LnextCandidate:
-    inc r13d
-    cmp r13d, 4
-    jb .LsoleCandidate
-    test r14, r14
+    cmp [rsp+8], r13d
+    je .LfinishContact
+    cmp dword ptr [rsp+8], 0
+    jne .LnextCandidate
+    cmp byte ptr [r15+0x88], 0
     je .LghostEnd
-    cmp byte ptr [r14+0x88], 0
-    jne .LghostEnd
     # LevelPlayerMotor.Parrying must be active during a real dash.
     mov rax, [r14+0xc0]
     test rax, rax
-    je .LghostEnd
+    je .LnextCandidate
     cmp qword ptr [rax+0x10], 0
-    je .LghostEnd
+    je .LnextCandidate
     cmp byte ptr [rax+0x92], 0
-    je .LghostEnd
+    je .LnextCandidate
     mov rax, [rax+0xc0]
     test rax, rax
-    je .LghostEnd
+    je .LnextCandidate
     mov eax, [rax+0x10]
     dec eax
     cmp eax, 2
-    ja .LghostEnd
+    ja .LnextCandidate
     mov rdi, r15
     call world_point
     test eax, eax
@@ -3228,7 +3229,7 @@ check_ghost:
     mov rdi, r14
     call world_point
     test eax, eax
-    je .LghostEnd
+    je .LnextCandidate
     movq xmm1, [rsp]
     subps xmm0, xmm1
     mulps xmm0, xmm0
@@ -3237,9 +3238,26 @@ check_ghost:
     addss xmm0, xmm1
     movss xmm1, [rip+contact_squared]
     ucomiss xmm1, xmm0
-    jb .LghostEnd
-    # Use the native ghost lifecycle, including its own single-use guard,
-    # pre-revive event, health, animation and final revive notification.
+    jb .LnextCandidate
+    # Give native collision processing a frame to credit the card and
+    # consume the ghost. Never grant meter, health or score here.
+    mov [rbx+0x99], r13b
+    jmp .LghostEnd
+.LnextCandidate:
+    inc r13d
+    cmp r13d, 4
+    jb .LrescueCandidate
+    jmp .LghostEnd
+.LfinishContact:
+    # Awake registers OnParrySwitch on the switch's OnActivate delegate.
+    # ActivateFromOtherSource plays its spark and then dispatches that event.
+    cmp qword ptr [r15+0x68], 0
+    je .LmissingListener
+    mov rdi, r15
+    xor esi, esi
+    call ActivateHeart
+    jmp .LghostEnd
+.LmissingListener:
     mov rdi, rbx
     xor esi, esi
     xor edx, edx
