@@ -693,6 +693,19 @@ flight_chalice:
 paint_reset:
     jmp rax
 
+.section .format,"ax"
+space:
+    push 32
+    pop rsi
+letter:
+    mov rdi, r12
+    xor edx, edx
+    jmp AddChar
+number:
+    mov rdi, r12
+    xor edx, edx
+    jmp AddNumber
+
 # Limit stats and pause queries to live level objects with ID 2 or 3.
 # Skip the map and scene transitions.
 .section .coop,"ax"
@@ -1169,6 +1182,196 @@ refresh_chalice:
     movd xmm0, eax
     jmp MaterialFloat
 .LdoneGold:
+    ret
+
+# Only the extra UserProfileDisplay rows use slots 2 and 3 without switchPromptRoot.
+# Keep Update for the map, save selector and original profiles.
+.section .profiles,"ax"
+    jmp profile_update
+
+.section .coop,"ax"
+profile_update:
+    cmp dword ptr [rdi+0x60], 2
+    jb .LprofileNative
+    cmp dword ptr [rdi+0x60], 3
+    ja .LprofileNative
+    cmp qword ptr [rdi+0x70], 0
+    je .LprofileExtra
+.LprofileNative:
+    push rbp
+    mov rbp, rsp
+    push r15
+    jmp ProfileContinue
+
+.LprofileExtra:
+    push rbx
+    push r14
+    push r15
+    mov r14, rdi
+    mov rbx, [r14+0x68]
+    test rbx, rbx
+    je .LprofileDone
+    cmp qword ptr [rbx+0x10], 0
+    je .LprofileDone
+    mov esi, [r14+0x60]
+    call find_extra
+    test rax, rax
+    je .LprofileHide
+    # Dead actors still belong to the group. OnlineInterfacePlayStation4.GetUser
+    # accepts only profile indices 0 and 1.
+    mov esi, [r14+0x60]
+    call name_for_pad
+    test rax, rax
+    je .LprofileFallback
+    cmp dword ptr [rax+0x10], 0
+    jg .LprofileHasName
+.LprofileFallback:
+    # The new row roots are named P3 and P4.
+    mov rdi, rbx
+    xor esi, esi
+    call ReadName
+.LprofileHasName:
+    test rax, rax
+    je .LprofileHide
+    mov r15, rax
+    mov rdi, [r14+0x58]
+    test rdi, rdi
+    je .LprofileHide
+    cmp qword ptr [rdi+0x10], 0
+    je .LprofileHide
+    # Use the same virtual calls as UserProfileDisplay.Update for GamerTag.
+    mov rax, [rdi]
+    mov rsi, [rax+0x598]
+    call [rax+0x590]
+    mov rsi, rax
+    mov rdx, r15
+    xor edi, edi
+    xor ecx, ecx
+    call EqualNames
+    test al, al
+    jne .LprofileVisibility
+    mov rdi, [r14+0x58]
+    mov rax, [rdi]
+    mov rsi, r15
+    mov rdx, [rax+0x5a8]
+    call [rax+0x5a0]
+.LprofileVisibility:
+    mov rdi, rbx
+    xor esi, esi
+    call SelfActive
+    test al, al
+    jne .LprofileDone
+    # Awake disables the portrait and the root separately. The row Image
+    # owns its sprite independently of the flight costume.
+    mov rdi, [r14+0x50]
+    test rdi, rdi
+    je .LprofileDone
+    cmp qword ptr [rdi+0x10], 0
+    je .LprofileDone
+    xor esi, esi
+    call ComponentObject
+    test rax, rax
+    je .LprofileDone
+    mov rdi, rax
+    mov esi, 1
+    xor edx, edx
+    call SetObjectActive
+    mov esi, 1
+    jmp .LprofileToggle
+.LprofileHide:
+    mov rdi, rbx
+    xor esi, esi
+    call SelfActive
+    test al, al
+    je .LprofileDone
+    xor esi, esi
+.LprofileToggle:
+    mov rdi, rbx
+    xor edx, edx
+    call SetObjectActive
+.LprofileDone:
+    pop r15
+    pop r14
+    pop rbx
+    ret
+
+# Follow the PlayerManager.Update mapping. Look up the Rewired controller
+# for this player and use its systemId instead of the player ordinal.
+name_for_pad:
+    push rbx
+    xor edi, edi
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LnameUnknown
+    mov rbx, [rax+0x38]
+    test rbx, rbx
+    je .LnameUnknown
+    cmp qword ptr [rbx+0x10], 0
+    je .LnameUnknown
+    mov rdi, rbx
+    xor esi, esi
+    call JoystickCount
+    test eax, eax
+    jle .LnameUnknown
+    mov rdi, rbx
+    xor esi, esi
+    call PlayerJoysticks
+    test rax, rax
+    je .LnameUnknown
+    mov rbx, rax
+    mov rax, [rbx]
+    mov rsi, [rip+JoystickListType]
+    test rsi, rsi
+    je .LnameUnknown
+    movzx ecx, word ptr [rax+0x102]
+    test ecx, ecx
+    je .LnameUnknown
+    mov rdx, [rax+0x98]
+    test rdx, rdx
+    je .LnameUnknown
+.LnameMatch:
+    cmp [rdx], rsi
+    je .LnameFound
+    add rdx, 16
+    dec ecx
+    jne .LnameMatch
+    jmp .LnameUnknown
+.LnameFound:
+    mov ecx, [rdx+8]
+    add ecx, 3
+    shl rcx, 4
+    lea rcx, [rax+rcx+0x110]
+    mov rdi, rbx
+    xor esi, esi
+    mov rdx, [rcx+8]
+    call [rcx]
+    test rax, rax
+    je .LnameUnknown
+    cmp qword ptr [rax+0xe8], 0
+    je .LnameUnknown
+    mov rdi, rax
+    xor esi, esi
+    call JoystickSystemId
+    test dl, dl
+    je .LnameUnknown
+    cmp eax, -1
+    je .LnameUnknown
+    # PS4Input.GetUsersDetails returns LoggedInUser by address.
+    # The name is at +0x10 in the headerless structure.
+    sub rsp, 64
+    mov edx, eax
+    mov rdi, rsp
+    xor esi, esi
+    xor ecx, ecx
+    call PadDetails
+    mov rax, [rsp+0x10]
+    add rsp, 64
+    pop rbx
+    ret
+.LnameUnknown:
+    xor eax, eax
+    pop rbx
     ret
 
 # Helpers for controller input, respawns and slot selection.
