@@ -200,9 +200,10 @@ choose_count:
     mov r12d, 2
     cmp dword ptr [r15 + 0x6c], 1
     ja .Lalloc
-    mov eax, [r15 + 0x68]
-    and eax, -3
-    jne .Lalloc
+    # Battle, non-battle room and platforming all use Level.CreatePlayers.
+    # The room category includes the house and both ground and flight lessons.
+    cmp dword ptr [r15 + 0x68], 2
+    ja .Lalloc
     cmp byte ptr [r15 + 0x70], 0
     je .Lalloc
     mov dword ptr [r15+0xd1], 0
@@ -4151,9 +4152,9 @@ initial_player:
 ground_position:
     cmp dword ptr [r15+0x6c], 0
     jne .LgroundReturn
-    mov eax, [r15+0x68]
-    and eax, -3
-    jne .LgroundReturn
+    # Match the three categories accepted by choose_count.
+    cmp dword ptr [r15+0x68], 2
+    ja .LgroundReturn
     cmp byte ptr [r15+0x70], 0
     je .LgroundReturn
     test byte ptr [r15+0xd7], 1

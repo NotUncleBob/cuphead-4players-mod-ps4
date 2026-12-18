@@ -1051,10 +1051,42 @@ for operation, symbol in (("create", "CreatePlayer"), ("join", "Join")):
     m.hook_add(UC_HOOK_CODE, record_position, user_data=operation, begin=pc, end=pc)
 
 
-def check_positions(first, second, members, expected, *, plane=True, delayed=False, late=False):
+def allocate_slots(level_type, mode, multiplayer=True):
+    """Run the count selector and the two patched allocation arguments."""
+    put(L + 0x68, level_type, 4)
+    put(L + 0x6c, mode, 4)
+    put(L + 0x70, int(multiplayer), 1)
+    marker = 0x77777777777777
+    put(L + 0xd1, marker, 7)
+    w("r15", L)
+    w("r12", 0)
+    w("rsp", 0x32f0000)
+    m.emu_start(0x22ec79, 0x22ec80, count=60)
+    assert r("rip") == 0x22ec80 and r("rsp") == 0x32f0000
+    capacity = r("r12")
+    assert capacity in (2, 4)
+    assert get(L + 0xd1, 7) == (0 if capacity == 4 else marker)
+    assert get(L + 0xd0, 1) == 1 and get(L + 0xd8) == B
+    for pc, array in ((0x22ec88, A), (0x22ecab, B)):
+        w("rsi", 0)
+        m.emu_start(pc, pc + 3, count=1)
+        assert r("rip") == pc + 3 and r("rsi") == capacity
+        put(array + 0x18, capacity, 4)
+    return capacity
+
+
+for kind, mode, allowed in itertools.product((1, 0, 2, 3, 0xffffffff), (0, 1, 2, 0xffffffff), (True, False)):
+    reset()
+    expected_capacity = 4 if kind <= 2 and mode <= 1 and allowed else 2
+    actual_capacity = allocate_slots(kind, mode, allowed)
+    assert actual_capacity == expected_capacity, ("Slot count", kind, mode, allowed, actual_capacity)
+print("PASS 40 slot counts including non-battle rooms, disabled co-op and invalid modes")
+
+
+def check_positions(first, second, members, expected, *, plane=True, delayed=False, late=False, level_type=0):
     reset(second)
     position_calls.clear()
-    put(L + 0x6c, int(plane), 4)
+    assert allocate_slots(level_type, int(plane)) == 4
     put(L + 0xf8, packed_point(*first[0]))
     put(L + 0x104, packed_point(*first[1]))
     put(P + 0x2d, 0 if late else members, 1)
@@ -1109,7 +1141,7 @@ def enter_ground(points, members, swapped, level_type=0, late=0, motion=(0, 0)):
     activate(0, False)
     activate(1, False)
     position_calls.clear()
-    put(L + 0x68, level_type, 4)
+    assert allocate_slots(level_type, 0) == 4
     put(P + 0x2c, swapped, 1)
     put(P + 0x2d, 0xf1 | (members & 12), 1)
     data = D + 0x500
@@ -1221,7 +1253,7 @@ print("PASS", ground_cases, "ground starts including both P1 choices, sparse ros
 
 # Exercise the initial native call with invalid or inapplicable scene data.
 for field, value, size in (
-    (L + 0x6c, 1, 4), (L + 0x68, 1, 4), (L + 0x70, 0, 1),
+    (L + 0x6c, 1, 4), (L + 0x68, 3, 4), (L + 0x70, 0, 1),
     (L + 0xd7, 1, 1), (L + 0xb0, 0, 8), (A + 0x18, 2, 4),
     (L + 0x80, 0, 8), (G + 0xa0, 0, 8), (P + 0x2d, 0xf1, 1),
     (D + 16, packed_point(-580, 0), 8), (D + 16, packed_point(float("inf"), 0), 8),
@@ -1287,3 +1319,40 @@ for members, late in ((1, 12), (3, 12), (5, 8), (9, 4), (7, 8), (11, 4)):
 print("PASS", deck_cases, "moving deck cases with translated XY, missing P2 and late arrivals")
 assert landing_cases == 60
 print("PASS", landing_cases, "four-player landings with estimated wing travel during the join effect")
+
+# Match the six non-battle ground rooms in EU 01.04. The flight lesson
+# uses the same two plane vectors as the other flight scenes.
+ROOM_STARTS = {
+    8: ((-350, -270), (-470, -270), (-410, -270)),
+    40: ((-400, -239), (-520, -239), (-460, -239)),
+    47: ((-380, -253), (-500, -253), (-440, -253)),
+    67: ((-460, -201), (-580, -201), (-520, -201)),
+    76: ((-180, -175), (-330, -175), (-250, -175)),
+}
+
+
+def check_room_entry(index, starts):
+    room_points = [struct.unpack("<ff", struct.pack("<ff", *p)) for p in starts]
+    for members, swapped in itertools.product(range(1, 16, 2), (0, 1)):
+        row = check_ground(room_points, members, swapped, 1)
+        assert set(row) == {i for i in range(4) if members & (1 << i)}
+        xs = sorted(x for x, y in row.values())
+        assert all(b - a > 115 for a, b in itertools.pairwise(xs))
+        assert xs[0] >= -580 and xs[-1] <= 120, (index, xs)
+    for members, late in ((1, 12), (3, 12), (5, 8), (9, 4), (7, 8), (11, 4)):
+        row = enter_ground(room_points, members, 0, 1, late)
+        assert all(row[i] == (1, 2) for i in (2, 3) if late & (1 << i))
+        assert {i: p for i, p in row.items() if members & (1 << i)} == check_ground(room_points, members, 0, 1)
+
+
+for room_index, room_starts in ROOM_STARTS.items():
+    check_room_entry(room_index, room_starts)
+print("PASS 80 initial formations and 30 late joins across five non-battle ground rooms")
+
+lesson_pair = ((-550, 74.3), (-450, -79.8))
+lesson_corners = {2: (-450, 74.3), 3: (-550, -79.8)}
+for second, members in itertools.product((False, True), (4, 8, 12)):
+    check_positions(lesson_pair, second, members, lesson_corners, level_type=1)
+    check_positions(lesson_pair, second, members, lesson_corners, level_type=1, delayed=True)
+    check_positions(lesson_pair, second, members, anchor, level_type=1, late=True)
+print("PASS 18 flight tutorial entries including delayed starts and mid-lesson joins")
