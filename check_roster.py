@@ -1198,7 +1198,9 @@ def check_ground(points, members, swapped, level_type=0):
     else:
         expected = [rear[0] + rank * step for rank in range(size)]
         heights = [rear[1] if rank % 2 == 0 else front[1] for rank in range(size)]
-        if rear == (-450, -250) and size == 4:
+        if level_type == 1 and round(rear[0], 1) == -255.4 and size == 4:
+            expected = [-129.1, -255.4, -381.7, -508.0]
+        elif rear == (-450, -250) and size == 4:
             expected = [-570, -450, -330, -210]
         elif rear == (-490, -100) and size == 4:
             expected = [-608, -488, -368, -248]
@@ -1326,6 +1328,7 @@ ROOM_STARTS = {
     8: ((-350, -270), (-470, -270), (-410, -270)),
     40: ((-400, -239), (-520, -239), (-460, -239)),
     47: ((-380, -253), (-500, -253), (-440, -253)),
+    63: ((-381.7, 0), (-255.4, 0), (-316.37, 0)),
     67: ((-460, -201), (-580, -201), (-520, -201)),
     76: ((-180, -175), (-330, -175), (-250, -175)),
 }
@@ -1339,6 +1342,8 @@ def check_room_entry(index, starts):
         xs = sorted(x for x, y in row.values())
         assert all(b - a > 115 for a, b in itertools.pairwise(xs))
         assert xs[0] >= -580 and xs[-1] <= 120, (index, xs)
+        if index == 63:
+            assert min(xs) > -550 and max(xs) < -100
     for members, late in ((1, 12), (3, 12), (5, 8), (9, 4), (7, 8), (11, 4)):
         row = enter_ground(room_points, members, 0, 1, late)
         assert all(row[i] == (1, 2) for i in (2, 3) if late & (1 << i))
@@ -1347,7 +1352,7 @@ def check_room_entry(index, starts):
 
 for room_index, room_starts in ROOM_STARTS.items():
     check_room_entry(room_index, room_starts)
-print("PASS 80 initial formations and 30 late joins across five non-battle ground rooms")
+print("PASS 96 initial formations and 36 late joins across six non-battle ground rooms")
 
 lesson_pair = ((-550, 74.3), (-450, -79.8))
 lesson_corners = {2: (-450, 74.3), 3: (-550, -79.8)}

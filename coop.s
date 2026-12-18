@@ -4225,8 +4225,17 @@ ground_position:
     je .LdogfightGround
     cmp r9d, 4
     jne .LgroundAlternating
+    # The kitchen starts facing left. Shift the row one stride inward
+    # so the first player clears the left boundary and the last stays
+    # on the kitchen floor, away from the basement opening.
+    cmp dword ptr [r15+0x68], 1
+    jne .LcheckTrain
+    cmp r10, qword ptr [rip+.LkitchenRear]
+    je .LshiftRow
+.LcheckTrain:
     cmp r10, qword ptr [rip+.LtrainRear]
     jne .LcheckAshtray
+.LshiftRow:
     subss xmm3, xmm2
     jmp .LgroundPlace
 .LcheckAshtray:
@@ -4326,6 +4335,7 @@ ground_position:
 .LcloudRead:
     movq xmm0, [rax+r8*8]
     ret
+.LkitchenRear:  .float -255.4, 0
 .LtrainRear:    .float -450, -250
 .LcigarRear:    .float -490, -100
 .LhiveRear:     .float -575, 45
