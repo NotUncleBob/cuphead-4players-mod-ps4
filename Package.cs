@@ -18,7 +18,7 @@ public static class GroundCuphead104 {
         if(!ok) throw new InvalidDataException(name);
     }
     const string Mod="Media/Modules/Il2CppUserAssemblies.prx";
-    const string ExpectedModuleHash="C600E8CA6BCAFE183067E649BF1FD3AA372BDA93F2073174583D9640794021C7";
+    const string ExpectedModuleHash="47C2F88FE2EA2D687F83F4CFC203F866E748D15F20ABD6370F66D1ABE05DF5E9";
     // Read only the six metadata files used in an update of this edition.
     static void Metadata(string path,string dir) {
         var entries=new Dictionary<EntryId,string> {

@@ -212,6 +212,8 @@ SECTIONS {
   .capacity1 0x22ec88 : { *(.capacity1) }
   .capacity2 0x22ecab : { *(.capacity2) }
   .count 0x22ed9d : { *(.count) }
+  .solo_start 0x22ef57 : { *(.solo_start) }
+  .pair_start 0x22f014 : { *(.pair_start) }
   .spawn 0x22f11b : { *(.spawn) }
   .protect 0x22f58e : { *(.protect) }
   .latea 0x22f593 : { *(.latea) }

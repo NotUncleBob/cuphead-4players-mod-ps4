@@ -212,6 +212,10 @@ choose_count:
 .Lalloc:
     mov rbx, [rip + PlayerArrayType]
     jmp alloc_start
+.section .solo_start,"ax"
+    call initial_player
+.section .pair_start,"ax"
+    call initial_player
 .section .spawn,"ax"
     # P1 has initialized the player class. RBX holds Level.players.
     mov edx, [r15 + 0x6c]
@@ -231,7 +235,7 @@ choose_count:
     push 1
     pop rsi
     xor ecx, ecx
-    call CreatePlayer
+    call initial_player
     mov [rbx + 0x28], rax
     or byte ptr [r15+0xd7], 2
     jmp spawn_end
@@ -1427,8 +1431,6 @@ level_tick:
     call update_slot
     # Bit zero is unused by the join and HP flags for slots 1 through 3.
     # Close the initial formation window even if a pad was disconnected.
-    cmp dword ptr [rbx+0x6c], 1
-    jne .LtickReturn
     or byte ptr [rbx+0xd7], 1
 .LtickReturn:
     pop rbx
@@ -1634,13 +1636,17 @@ create_slot:
     mov rax, [rdi]
     mov rsi, [rax+0x208]
     call [rax+0x200]
-    # P1 and P2 have diagonally opposite entry points in flight. Use
-    # the remaining corners from the same stage for the two Chalices.
-    # Keep the living anchor's depth and all late or ground coordinates.
-    cmp dword ptr [r15+0x6c], 1
-    jne .LkeepJoinPosition
+    # Keep the living anchor's depth, and its XY for all late joins.
     test byte ptr [r15+0xd7], 1
     jne .LkeepJoinPosition
+    cmp dword ptr [r15+0x6c], 1
+    je .LflightEntry
+    mov esi, r12d
+    call ground_position
+    jmp .LkeepJoinPosition
+.LflightEntry:
+    # P1 and P2 have diagonally opposite entry points in flight. Use
+    # the remaining corners from the same stage for the two Chalices.
     movq xmm2, qword ptr [r15+0xf8]
     movq xmm3, qword ptr [r15+0x104]
     movaps xmm4, xmm2
@@ -4126,3 +4132,142 @@ shop_back:
     pop r12
     pop rbx
     ret
+
+# Both native P1 paths and the initial P2 call pass Level in R15.
+# Preserve all arguments other than the packed XY vector in XMM0.
+.section .modal,"ax"
+.global initial_player
+initial_player:
+    test edx, edx
+    jne CreatePlayer
+    push rcx
+    call ground_position
+    pop rcx
+    jmp CreatePlayer
+
+# R15 = Level, ESI = slot. Preserve XMM1 (the live anchor's depth).
+# A slot's rank counts higher numbered participants, independent of skins.
+ground_position:
+    cmp dword ptr [r15+0x6c], 0
+    jne .LgroundReturn
+    mov eax, [r15+0x68]
+    and eax, -3
+    jne .LgroundReturn
+    cmp byte ptr [r15+0x70], 0
+    je .LgroundReturn
+    test byte ptr [r15+0xd7], 1
+    jne .LgroundReturn
+    mov rax, [r15+0xb0]
+    test rax, rax
+    je .LgroundReturn
+    cmp dword ptr [rax+0x18], 4
+    jne .LgroundReturn
+    mov r11, [r15+0x80]
+    test r11, r11
+    je .LgroundReturn
+    mov rax, [rip+ManagerType]
+    test rax, rax
+    je .LgroundReturn
+    mov rax, [rax+0xa0]
+    test rax, rax
+    je .LgroundReturn
+    movzx r8d, byte ptr [rax+0x2d]
+    and r8d, 12
+    jz .LgroundReturn
+    or r8d, 1
+    cmp byte ptr [rax+8], 0
+    je .LgroundMembers
+    or r8d, 2
+.LgroundMembers:
+    bt r8d, esi
+    jnc .LgroundReturn
+    popcnt r9d, r8d
+    lea ecx, [rsi+1]
+    shr r8d, cl
+    popcnt r8d, r8d
+
+    # Read the original per-scene coordinates without changing the level.
+    # Reject missing pitch and non-finite positions before using them.
+    movq xmm2, qword ptr [r11+0x10]
+    movq xmm3, qword ptr [r11+0x18]
+    movaps xmm4, xmm2
+    movlhps xmm4, xmm3
+    pslld xmm4, 1
+    psrld xmm4, 24
+    pcmpeqd xmm5, xmm5
+    psrld xmm5, 24
+    pcmpeqd xmm4, xmm5
+    movmskps eax, xmm4
+    test eax, eax
+    jne .LgroundReturn
+    ucomiss xmm2, xmm3
+    je .LgroundReturn
+    cmp r9d, 2
+    je .LgroundPair
+
+    # Start at the rear point and advance one full native stride per rank.
+    # Identify short or stepped platforms by their unique EU start points.
+    movq r10, xmm3
+    subss xmm2, xmm3
+    cvtsi2ss xmm4, r8d
+    cmp r10, qword ptr [rip+.LdogfightRear]
+    je .LdogfightGround
+    cmp r9d, 4
+    jne .LgroundHeight
+.LcheckHive:
+    cmp r10, qword ptr [rip+.LhiveRear]
+    jne .LgroundHeight
+    addss xmm3, dword ptr [rip+.LhiveShift]
+.LgroundHeight:
+    # The hive alternates high and low ledges. The two extra dragon
+    # clouds have their own heights. Never extrapolate a vertical slope.
+    cmp r10, qword ptr [rip+.LdragonRear]
+    jne .LgroundAlternating
+    cmp r8d, 2
+    jb .LgroundAlternating
+    lea rax, [rip+.LcloudHeights]
+    movss xmm5, dword ptr [rax+r8*4-8]
+    unpcklps xmm3, xmm5
+    jmp .LgroundPlace
+.LgroundAlternating:
+    test r8b, 1
+    jz .LgroundPlace
+    movq xmm5, qword ptr [r11+0x10]
+    movss xmm5, xmm3
+    movaps xmm3, xmm5
+    jmp .LgroundPlace
+.LdogfightGround:
+    # The moving biplane deck spans 574 units. Three fit at full pitch
+    # after centering. Four need two interleaved pairs a half step apart.
+    cmp r9d, 4
+    jne .LcenterThree
+    mov eax, r8d
+    and eax, 1
+    cvtsi2ss xmm4, eax
+    cmp r8d, 2
+    jb .LgroundPlace
+    addss xmm4, dword ptr [rip+.LhalfStride]
+    jmp .LgroundPlace
+.LcenterThree:
+    subss xmm4, dword ptr [rip+.LhalfStride]
+.LgroundPlace:
+    mulss xmm4, xmm2
+    addss xmm3, xmm4
+    movq xmm0, xmm3
+.LgroundReturn:
+    ret
+.LgroundPair:
+    movq xmm0, xmm3
+    test r8d, r8d
+    jz .LgroundReturn
+    movq xmm0, xmm2
+    ret
+.LtrainRear:    .float -450, -250
+.LcigarRear:    .float -490, -100
+.LhiveRear:     .float -575, 45
+.LdragonRear:   .float -495, -150
+.LdogfightRear: .float -604.3, -171.6
+.LcloudHeights: .float 170, 2
+.LashtrayShift: .float 118
+.LhiveShift:    .float 18
+.LhalfStride:   .float 0.5

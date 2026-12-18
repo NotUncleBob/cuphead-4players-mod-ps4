@@ -1074,7 +1074,7 @@ def check_positions(first, second, members, expected, *, plane=True, delayed=Fal
     assert mask() == 1 + 2 * int(second) + members and names == tags
     assert get(L + 0xf8) == packed_point(*first[0])
     assert get(L + 0x104) == packed_point(*first[1])
-    assert bool(get(L + 0xd7, 1) & 1) == plane
+    assert get(L + 0xd7, 1) & 1
 
 
 formation_cases = 0
@@ -1093,3 +1093,124 @@ for pair in (((0, 0), (0, 0)), ((1, 0), (1, 7)), ((0, 4), (3, 4)),
     check_positions(pair, True, 12, anchor)
     formation_cases += 1
 print("PASS", formation_cases, "entry positions including both callbacks, missing P2, delayed HUD, late joins and ground controls")
+
+
+def enter_ground(points, members, swapped, level_type=0, late=0):
+    """Drive the two P1 call sites, the real P2 branch, and both extra slots."""
+    second = bool(members & 2)
+    reset(second)
+    activate(0, False)
+    activate(1, False)
+    position_calls.clear()
+    put(L + 0x68, level_type, 4)
+    put(P + 0x2c, swapped, 1)
+    put(P + 0x2d, 0xf1 | (members & 12), 1)
+    data = D + 0x500
+    put(L + 0x80, data)
+    for i, xy in enumerate(points):
+        put(data + 16 + 8*i, packed_point(*xy))
+    original = bytes(m.mem_read(data, 40))
+    sp = 0x32f0000
+    start = 0x22f014 if second else 0x22ef57
+    for key, value in dict(rsp=sp, r15=L, rbx=A, rdi=0, rsi=0, rdx=0, rcx=0,
+                           xmm0=packed_point(*points[0 if second else 2])).items():
+        w(key, value)
+    m.emu_start(start, start + 5, count=400)
+    assert r("rip") == start + 5 and r("rax") == players[0] and r("rsp") == sp
+    assert r("rcx") == 0 and r("rdi") == 0
+    activate(0)
+    if second:
+        m.emu_start(0x22f11b, symbols["spawn_end"], count=400)
+        assert r("rip") == symbols["spawn_end"] and r("rsp") == sp
+        assert actor(1) == players[1] and get(L + 0xd7, 1) == 2
+    put(H + 0x60, 0)
+    tick()
+    assert not get(L + 0xd7, 1) & 1
+    put(H + 0x60, H + 0x100)
+    tick()
+    assert get(L + 0xd7, 1) & 1
+    if late:
+        tick(*(i for i in (2, 3) if late & (1 << i)))
+    tick()
+    assert mask() == members | late and names == tags
+    assert bytes(m.mem_read(data, 40)) == original
+    assert get(P + 0x2c, 1) == swapped
+    assert get(P + 0x2d, 1) == 0xf1 | ((members | late) & 12)
+    created = {i: xy for op, i, xy in position_calls if op == "create"}
+    joined = {i: xy for op, i, xy in position_calls if op == "join"}
+    assert joined == {i: xy for i, xy in created.items() if i >= 2}
+    assert len(position_calls) == len(created) + len(joined)
+    return {i: struct.unpack("<ff", xy.to_bytes(8, "little")) for i, xy in created.items()}
+
+
+def check_ground(points, members, swapped, level_type=0):
+    actual = enter_ground(points, members, swapped, level_type)
+    slots = sorted(actual, reverse=True)
+    front, rear, solo = points
+    step = front[0] - rear[0]
+    size = len(slots)
+    if size == 1:
+        assert actual == {0: solo}
+    elif size == 2:
+        assert [actual[i] for i in slots] == [rear, front]
+    else:
+        expected = [rear[0] + rank * step for rank in range(size)]
+        heights = [rear[1] if rank % 2 == 0 else front[1] for rank in range(size)]
+        if rear == (-575, 45) and size == 4:
+            expected = [-557, -387, -217, -47]
+        elif rear == (-495, -150):
+            heights = [-150, 30, 170, 2][:size]
+        elif round(rear[0], 1) == -604.3:
+            expected = ([-723.95, -484.65, -245.35] if size == 3 else
+                        [-604.3, -365, -484.65, -245.35])
+        row = [actual[i] for i in slots]
+        assert all(abs(x - want) < 0.001 and y == height
+                   for (x, y), want, height in zip(row, expected, heights)), (points, row, expected)
+        assert abs(row[-1][0] - row[-2][0] - step) < 0.001
+        assert len(set(x for x, y in row)) == size
+    return actual
+
+
+ground_cases = 0
+for front, rear in (((-460, -93), (-580, -93)), ((-370, -240), (-535, -240)),
+                    ((-330, -250), (-450, -250)), ((-370, -100), (-490, -100)),
+                    ((-405, -70), (-575, 45)), ((-230, 30), (-495, -150)),
+                    ((-365, -171.6), (-604.3, -171.6)), ((-473, 0), (-680, 0)),
+                    ((27.5, 20), (-123.25, 20)), ((-220, 10), (-70, 10))):
+    ground_points = [struct.unpack("<ff", struct.pack("<ff", *xy)) for xy in (front, rear, (-410, 10))]
+    for members, swapped, kind in itertools.product(range(1, 16, 2), (0, 1), (0, 2)):
+        check_ground(ground_points, members, swapped, kind)
+        ground_cases += 1
+for members, late in ((1, 12), (3, 12), (5, 8), (9, 4), (7, 8), (11, 4)):
+    ground_points = ((-460, -93), (-580, -93), (-510, -93))
+    result = enter_ground(ground_points, members, 1, 2, late)
+    for i in (2, 3):
+        if late & (1 << i):
+            assert result[i] == (1, 2)
+    assert {i: xy for i, xy in result.items() if members & (1 << i)} == check_ground(ground_points, members, 1, 2)
+    ground_cases += 1
+print("PASS", ground_cases, "ground starts including both P1 choices, sparse rosters, ledges and late joins")
+
+# Exercise the initial native call with invalid or inapplicable scene data.
+for field, value, size in (
+    (L + 0x6c, 1, 4), (L + 0x68, 1, 4), (L + 0x70, 0, 1),
+    (L + 0xd7, 1, 1), (L + 0xb0, 0, 8), (A + 0x18, 2, 4),
+    (L + 0x80, 0, 8), (G + 0xa0, 0, 8), (P + 0x2d, 0xf1, 1),
+    (D + 16, packed_point(-580, 0), 8), (D + 16, packed_point(float("inf"), 0), 8),
+    (D + 24, packed_point(-580, float("nan")), 8),
+):
+    reset(True)
+    activate(0, False)
+    activate(1, False)
+    put(L + 0x80, D)
+    put(P + 0x2d, 12, 1)
+    put(D + 16, packed_point(-460, -93))
+    put(D + 24, packed_point(-580, -93))
+    put(field, value, size)
+    position_calls.clear()
+    native = packed_point(123, -45)
+    invoke("initial_player", r15=L, rdi=0, rsi=0, rdx=get(L + 0x6c, 4), rcx=0,
+           xmm0=native, xmm1=77)
+    assert position_calls == [("create", 0, native)]
+    assert r("xmm1") == 77 and r("rcx") == 0
+print("PASS 12 native start fallbacks including flight, disabled co-op and invalid points")

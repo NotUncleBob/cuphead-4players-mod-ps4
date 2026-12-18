@@ -140,6 +140,9 @@ ranges.update(world_down=(0x7834cc,13,0,13))
 assert orig[offset+0x7834cc:offset+0x7834d9].hex() == '496344241849ffc54939c57cbc', 'Unexpected world_down site'
 ranges.update(shop_back=(0x2887f1,5,0,5))
 assert orig[offset+0x2887f1:offset+0x2887f6].hex() == 'e80a64b000', 'Unexpected shop_back site'
+ranges.update(solo_start=(0x22ef57,5,0,5),pair_start=(0x22f014,5,0,5))
+assert orig[offset+0x22ef57:offset+0x22ef5c].hex() == 'e8c4330400', 'Unexpected solo entry call'
+assert orig[offset+0x22f014:offset+0x22f019].hex() == 'e807330400', 'Unexpected paired entry call'
 b=Path("build/coop.elf").read_bytes()
 def section(i):return struct.unpack_from('<II4Q2I2Q',b,struct.unpack_from('<Q',b,40)[0]+64*i)
 N,table=struct.unpack_from('<HH',b,60);tab=section(table)[4]
@@ -168,5 +171,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='c600e8ca6bcafe183067e649bf1fd3aa372bda93f2073174583d9640794021c7', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='47c2f88fe2ea2d687f83f4cfc203f866e748d15f20abd6370f66d1abe05df5e9', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)
