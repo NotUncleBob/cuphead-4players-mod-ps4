@@ -1,3 +1,8 @@
+RandomInt = 0x15b7af0;
+FirstContinue = 0x6ef363;
+RandomContinue = 0x6eedfc;
+TopContinue = 0x6efbf1;
+TopReturn = 0x6f009a;
 CurrentMap = 0x354a80;
 MapCanMove = 0x3315d0;
 MapInitType = 0x20af038;
@@ -194,6 +199,8 @@ SECTIONS {
   .format 0x6e3390 : { *(.format) }
   .inputs 0x6e67d7 : { *(.inputs) }
   .clear 0x6eed7a : { *(.clear) }
+  .randomactor 0x6eedf5 : { *(.randomactor) }
+  .firstactor 0x6ef35c : { *(.firstactor) }
   .centerxy 0x6ef844 : { *(.centerxy) }
   .focus 0x6efa14 : { *(.focus) }
   .entryhp 0x6f72ee : { *(.entryhp) }

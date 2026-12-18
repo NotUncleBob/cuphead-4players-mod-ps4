@@ -361,6 +361,19 @@ test_pit:
     ret
 multi:
     push rbx
+    call party_array
+    test rax, rax
+    je .LcheckNativeMulti
+    mov eax, 1
+    jmp .LmultiBack
+.LcheckNativeMulti:
+    mov rax, [rip+ManagerType]
+    mov rax, [rax+0xa0]
+    cmp byte ptr [rax+8], 0
+    jne .LwithSecond
+    xor eax, eax
+    jmp .LmultiBack
+.LwithSecond:
     mov ebx, 2
 .LtestExtra:
     xor edi, edi
@@ -2675,5 +2688,186 @@ map_add:
     pop r14
     pop r13
     pop r12
+    pop rbx
+    ret
+
+.section .firstactor,"ax"
+    jmp pick_first
+.section .randomactor,"ax"
+    jmp pick_random
+
+.section .coop,"ax"
+# Preserve original selection in ordinary one- and two-player scenes.
+.global party_array
+party_array:
+    mov rax, [rip+LevelType]
+    test rax, rax
+    je .LnoParty
+    mov rax, [rax+0xa0]
+    test rax, rax
+    je .LnoParty
+    mov rax, [rax]
+    test rax, rax
+    je .LnoParty
+    cmp qword ptr [rax+0x10], 0
+    je .LnoParty
+    cmp byte ptr [rax+0xd0], 0
+    je .LnoParty
+    mov rax, [rax+0xb0]
+    test rax, rax
+    je .LnoParty
+    cmp dword ptr [rax+0x18], 4
+    jne .LnoParty
+    mov rdx, [rax+0x30]
+    or rdx, [rax+0x38]
+    je .LnoParty
+    ret
+.LnoParty:
+    xor eax, eax
+    ret
+pick_first:
+    call party_array
+    test rax, rax
+    je .LnativeFirst
+    mov rdi, rax
+    call living_anchor
+    test rax, rax
+    je .LnativeFirst
+    pop rbp
+    ret
+.LnativeFirst:
+    xor edi, edi
+    xor esi, esi
+    xor edx, edx
+    call PlayerAlive
+    jmp FirstContinue
+pick_random:
+    call party_array
+    test rax, rax
+    je .LnativeRandom
+    mov rdi, rax
+    call random_survivor
+    test rax, rax
+    je .LnativeRandom
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
+.LnativeRandom:
+    mov rdi, [rip+ManagerType]
+    mov rax, [rdi+0xa0]
+    jmp RandomContinue
+track_highest:
+    call party_array
+    test rax, rax
+    je .LnativeTop
+    mov rdi, rax
+    call upper_position
+    test eax, eax
+    jne TopReturn
+.LnativeTop:
+    mov rdi, [rip+ManagerType]
+    mov rax, [rdi+0xa0]
+    jmp TopContinue
+
+# Compact the live references on the stack for this one query.
+.global random_survivor
+random_survivor:
+    push rbx
+    push r14
+    push r15
+    sub rsp, 32
+    mov rbx, rdi
+    xor r14d, r14d
+    xor r15d, r15d
+.LrollNext:
+    mov rdi, [rbx+r14*8+0x20]
+    inc r14d
+    test rdi, rdi
+    je .LrollSkip
+    cmp qword ptr [rdi+0x10], 0
+    je .LrollSkip
+    mov [rsp+r15*8], rdi
+    xor esi, esi
+    call IsDead
+    test al, al
+    jne .LrollSkip
+    inc r15d
+.LrollSkip:
+    cmp r14d, 4
+    jne .LrollNext
+    xor eax, eax
+    test r15d, r15d
+    je .LrollEnd
+    cmp r15d, 1
+    je .LrollPick
+    xor edi, edi
+    xor esi, esi
+    mov edx, r15d
+    xor ecx, ecx
+    call RandomInt
+    cmp eax, r15d
+    jb .LrollPick
+    xor eax, eax
+.LrollPick:
+    mov rax, [rsp+rax*8]
+.LrollEnd:
+    add rsp, 32
+    pop r15
+    pop r14
+    pop rbx
+    ret
+
+# Mean horizontal position and highest vertical position of live actors.
+.global upper_position
+upper_position:
+    push rbx
+    push r14
+    push r15
+    sub rsp, 16
+    mov rbx, rdi
+    xor r14d, r14d
+    xor r15d, r15d
+    mov dword ptr [rsp], 0
+    mov dword ptr [rsp+4], 0xff800000
+.LupperNext:
+    mov rdi, [rbx+r14*8+0x20]
+    inc r14d
+    test rdi, rdi
+    je .LupperSkip
+    cmp qword ptr [rdi+0x10], 0
+    je .LupperSkip
+    mov [rsp+8], rdi
+    xor esi, esi
+    call IsDead
+    test al, al
+    jne .LupperSkip
+    mov rdi, [rsp+8]
+    xor esi, esi
+    call GetTransform
+    test rax, rax
+    je .LupperSkip
+    mov rdi, rax
+    xor esi, esi
+    call GetPosition
+    addss xmm0, [rsp]
+    movss [rsp], xmm0
+    shufps xmm0, xmm0, 0x55
+    maxss xmm0, [rsp+4]
+    movss [rsp+4], xmm0
+    inc r15d
+.LupperSkip:
+    cmp r14d, 4
+    jne .LupperNext
+    mov eax, r15d
+    test eax, eax
+    je .LupperEnd
+    cvtsi2ss xmm1, eax
+    movq xmm0, [rsp]
+    divss xmm0, xmm1
+.LupperEnd:
+    add rsp, 16
+    pop r15
+    pop r14
     pop rbx
     ret
