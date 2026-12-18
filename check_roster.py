@@ -171,7 +171,9 @@ def service(uc,pc,size,label):
     if label=='MappedButton':return finish((pads.index(a),b) in held)
     if label=='Pressed':return finish((pads.index(a),b) in edges)
     if label=='IsDead':return finish(players.index(a) in dead)
-    if label=='ReadName':return finish(names[players.index(a)])
+    if label=='ReadName':
+        if a==globals().get('row_root'):return finish(fallback)
+        return finish(names[players.index(a)])
     if label=='WriteName':
         names[players.index(a)]=b
         return finish()
@@ -904,3 +906,124 @@ for mask_value, key_owner, panel in itertools.product((0,4,8,12),range(4),(0,1))
     assert get(P+0x2d,1)==mask_value | 0xf1
     cases+=1
 print('PASS',cases,'shop exit cases across two panels, including disconnection and purchase isolation')
+
+# Exercise both map rows through the actual display update, including
+# joystick lookup, a reassigned pad, an unavailable name and menu re-entry.
+display=0x3170000
+row_root=display+0x100
+image=display+0x200
+caption=display+0x300
+picture=display+0x400
+fallback=display+0x500
+font_table=display+0x1000
+list_table=display+0x2000
+interface=display+0x3000
+profile_calls={'ReadCaption':0x3200040,'WriteCaption':0x3200050,'FirstJoystick':0x3200060}
+def display_service(uc,pc,size,label):
+    assert reg_aligned(),label
+    a,b,c=r('rdi'),r('rsi'),r('rdx')
+    if label=='PlayerJoysticks':return finish(a+0x300)
+    if label=='FirstJoystick':return finish(a+0x100)
+    if label=='JoystickSystemId':
+        index=pads.index(a-0x400)
+        w('rdx',1)
+        return finish(system_ids[index])
+    if label=='PadDetails':
+        assert c in system_ids
+        put(a+0x10,tags[c] if have_name else 0)
+        return finish(a)
+    if label=='SelfActive':return finish(row_root in visible)
+    if label=='ComponentObject':
+        assert a==image
+        return finish(picture)
+    if label=='SetObjectActive':
+        assert a in (picture,row_root)
+        if b:visible.add(a)
+        else:visible.discard(a)
+        events.append(('active',a,b))
+        return finish()
+    if label=='ReadCaption':
+        assert a==caption
+        return finish(get(caption+0x30))
+    if label=='EqualNames':return finish(b==c)
+    if label=='WriteCaption':
+        assert a==caption
+        put(caption+0x30,b)
+        events.append(('name',b))
+        return finish()
+    raise AssertionError(label)
+
+def reg_aligned():
+    return r('rsp')%16==8
+
+for label in ('PlayerJoysticks','JoystickSystemId','PadDetails','SelfActive','ComponentObject',
+              'SetObjectActive','EqualNames',*profile_calls):
+    address=profile_calls.get(label,symbols.get(label))
+    m.hook_add(UC_HOOK_CODE,display_service,user_data=label,begin=address,end=address)
+
+def setup_display(slot):
+    global visible,system_ids,have_name
+    visible=set()
+    system_ids=[0,1,3,2]
+    have_name=True
+    m.mem_write(display,bytes(0x4000))
+    put(display+0x50,image)
+    put(display+0x58,caption)
+    put(display+0x60,slot,4)
+    put(display+0x68,row_root)
+    for obj in (image,caption,row_root):put(obj+0x10,1)
+    put(caption,font_table)
+    put(font_table+0x590,profile_calls['ReadCaption'])
+    put(font_table+0x5a0,profile_calls['WriteCaption'])
+    put(symbols['JoystickListType'],interface)
+    put(list_table+0x102,1,2)
+    put(list_table+0x98,interface+0x100)
+    put(interface+0x100,interface)
+    put(list_table+0x140,profile_calls['FirstJoystick'])
+    for pad,tag in zip(pads,tags):
+        put(pad+0x10,1)
+        put(pad+0x300,list_table)
+        put(pad+0x4e8,1)
+        put(tag+0x10,6,4)
+
+def refresh_display():
+    invoke('profile_update',rdi=display)
+    return get(caption+0x30) if row_root in visible else 0
+
+profile_cases=0
+for i,joined,second in itertools.product((2,3),(0,4,8,12),(False,True)):
+    check_map_setup()
+    setup_display(i)
+    activate(1,second)
+    put(D+0x10,1)
+    put(D+0x88,4,4)
+    put(players[0]+0x6e,joined,1)
+    put(players[0]+0x92,joined,1)
+    put(S,0)
+    held={(i,11)}
+    expect=tags[system_ids[i]] if joined & (1<<i) else 0
+    assert refresh_display()==expect
+    assert (picture in visible)==bool(expect)
+    events.clear()
+    assert refresh_display()==expect and not events
+    system_ids=[0,1,2,3]
+    assert refresh_display()==(tags[i] if expect else 0)
+    have_name=False
+    assert refresh_display()==(fallback if expect else 0)
+    put(players[0]+0x6f,0,1)
+    assert not refresh_display()
+    put(players[0]+0x6f,12,1)
+    assert refresh_display()==(fallback if expect else 0)
+    put(D+0x10,0)
+    assert not refresh_display()
+    profile_cases+=1
+for i in (2,3):
+    reset()
+    setup_display(i)
+    activate(i)
+    dead.add(i)
+    assert refresh_display()==tags[system_ids[i]]
+    activate(i,False)
+    assert not refresh_display()
+    profile_cases+=1
+print('PASS',profile_cases,'pause profile cases including independent joins, controller order, fallback and dead actors')

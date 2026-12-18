@@ -1020,7 +1020,7 @@ refresh_chalice:
     ret
 
 # Only the extra UserProfileDisplay rows use slots 2 and 3 without switchPromptRoot.
-# Keep Update for the map, save selector and original profiles.
+# Keep the native Update for the save selector and original profiles.
 .section .profiles,"ax"
     jmp profile_update
 
@@ -1051,13 +1051,22 @@ profile_update:
     mov esi, [r14+0x60]
     call find_extra
     test rax, rax
-    je .LprofileHide
+    jne .LprofileLevel
+    # The map has its own roster. Use the same membership checks as
+    # the map pause buttons. Never read level-only prompts on the map.
+    call map_members
+    mov ecx, [r14+0x60]
+    bt eax, ecx
+    jnc .LprofileHide
+    jmp .LprofileName
+.LprofileLevel:
     # Dead actors still belong to the group. OnlineInterfacePlayStation4.GetUser
     # accepts only profile indices 0 and 1.
     mov esi, [r14+0x60]
     call profile_prompt
     test rax, rax
     jne .LprofileHasName
+.LprofileName:
     mov esi, [r14+0x60]
     call name_for_pad
     test rax, rax

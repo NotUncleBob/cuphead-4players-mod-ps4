@@ -18,7 +18,7 @@ public static class GroundCuphead104 {
         if(!ok) throw new InvalidDataException(name);
     }
     const string Mod="Media/Modules/Il2CppUserAssemblies.prx";
-    const string ExpectedModuleHash="8D3C59A347BD605C0EC8DE91B37CEBB5D5575D86CD65A89F49552D29E876FE90";
+    const string ExpectedModuleHash="FB20E74D4D329DA552E25B4652E4A3524120F589C0C515B1E99BECF0F6E048D9";
     // Read only the six metadata files used in an update of this edition.
     static void Metadata(string path,string dir) {
         var entries=new Dictionary<EntryId,string> {
@@ -114,6 +114,10 @@ public static class GroundCuphead104 {
         Check(Hash(files["Media/resources.assets"])=="C7898C7867503862D3DF7BEF040A7F597C0D62DAB75954EE6DC5D328E1BF742B","Resource hash");
         var module=File.ReadAllBytes(Path.Combine(scratch,"Il2CppUserAssemblies.prx"));
         Check(Convert.ToHexString(SHA256.HashData(module))==ExpectedModuleHash,"Wrong module");
+        const string mapView="Media/sharedassets3.assets";
+        Check(Hash(files[mapView])=="3979FB203D4650FADDD89B50BA6DBADAE7CD72F1E686A37938B9C451D9199AD2","Original map UI");
+        files[mapView]=Path.Combine(scratch,"sharedassets3.assets");
+        Check(Hash(files[mapView])=="15E1A2C8AABD1720319AC434E42B279F51A48CC2CD99F0D3FAC367FCBF3E2908","Expected map pause UI");
         const string view="Media/sharedassets8.assets";
         Check(Hash(files[view])=="86632C534CE82121B5F5729B66CAD892B7E0293D9EECF22EF9F9D0D0B51A0EDA","Original UI");
         files[view]=Path.Combine(scratch,"sharedassets8.assets");
