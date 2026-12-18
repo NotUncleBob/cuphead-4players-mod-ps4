@@ -1820,3 +1820,92 @@ set_join_hp:
     jne .LhpLoop
 .LhpEnd:
     ret
+
+.section .pausekeys,"ax"
+    jmp pause_dispatch
+.section .roster,"ax"
+pause_dispatch:
+    call pause_shortcuts
+    test al, al
+    jne PauseReturn
+    mov rdi, [rip+PauseContext]
+    jmp PauseContinue
+
+# Only the visible pause menu reaches this path. Use P1's own input.
+.global pause_shortcuts
+pause_shortcuts:
+    push rbx
+    push r14
+    push r15
+    mov rax, [rip+LevelType]
+    test rax, rax
+    je .LpauseNo
+    mov rax, [rax+0xa0]
+    test rax, rax
+    je .LpauseNo
+    mov r15, [rax]
+    test r15, r15
+    je .LpauseNo
+    cmp qword ptr [r15+0x10], 0
+    je .LpauseNo
+    cmp byte ptr [r15+0xd0], 0
+    je .LpauseNo
+    cmp byte ptr [r15+0xf0], 0
+    jne .LpauseNo
+    mov rax, [r15+0xb0]
+    test rax, rax
+    je .LpauseNo
+    cmp dword ptr [rax+0x18], 4
+    jne .LpauseNo
+    xor edi, edi
+    xor esi, esi
+    call Interrupting
+    test al, al
+    jne .LpauseNo
+    xor edi, edi
+    xor esi, esi
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LpauseNo
+    mov rbx, rax
+    mov rdi, rbx
+    mov esi, 12
+    xor edx, edx
+    call MappedButton
+    test al, al
+    jne .LpauseSelect
+    mov rdi, rbx
+    mov esi, 6
+    xor edx, edx
+    call MappedButton
+    test al, al
+    je .LpauseNo
+.LpauseSelect:
+    mov rdi, rbx
+    mov esi, 18
+    xor edx, edx
+    call Pressed
+    movzx r14d, al
+    mov rdi, rbx
+    mov esi, 20
+    xor edx, edx
+    call Pressed
+    cmp al, r14b
+    je .LpauseNo
+    mov esi, 3
+    sub esi, r14d
+    mov r14d, esi
+    mov rdi, r15
+    call leave_slot
+    lea rax, [r14+r14*2]
+    mov word ptr [r15+rax+0xcc], 0x1e00
+    mov eax, 1
+    jmp .LpauseDone
+.LpauseNo:
+    xor eax, eax
+.LpauseDone:
+    pop r15
+    pop r14
+    pop rbx
+    ret

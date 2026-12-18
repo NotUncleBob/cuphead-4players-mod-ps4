@@ -251,3 +251,22 @@ assert get(P+0x2d,1)==4
 for _ in range(40):tick()
 assert mask()==5
 print('PASS first entry HP, normal revival, repeated entry, connected opt-in, retry and explicit leave')
+
+for modifier,side,removed in ((6,18,2),(12,20,3)):
+    reset(True)
+    tick(2,3)
+    paused=True
+    edges={(0,side)}
+    assert not invoke('pause_shortcuts')
+    held={(0,modifier)}
+    edges={(0,18),(0,20)}
+    assert not invoke('pause_shortcuts')
+    edges={(0,side)}
+    blocked=True
+    assert not invoke('pause_shortcuts') and mask()==15
+    blocked=False
+    assert invoke('pause_shortcuts') and mask()==(15^(1<<removed))
+    assert events[-1]==('clear',removed)
+    assert get(P+0x2d,1)==12^(1<<removed)
+    assert get(L+0xcd+3*removed,1)==30
+print('PASS paused slot removal, held modifier, conflicting inputs, blocked state and cooldown')

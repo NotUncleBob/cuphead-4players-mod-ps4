@@ -1,3 +1,6 @@
+PauseReturn = 0x782e75;
+PauseContinue = 0x782e8b;
+PauseContext = 0x20a65a8;
 /* Link the co-op routines at the addresses used by the EU 01.04 module. */
 ReInputType = 0x20a7c78;
 InputsAddMethod = 0x20c3160;
@@ -158,6 +161,7 @@ SECTIONS {
   .charge 0x77a30a : { *(.charge) }
   .refresh 0x77acdb : { *(.refresh) }
   .card 0x77bda7 : { *(.card) }
+  .pausekeys 0x782e84 : { *(.pausekeys) }
   .pit 0x785583 : { *(.pit) }
   .groundmat 0x788d0c : { *(.groundmat) }
   .groundgold 0x788da1 : { *(.groundgold) }
