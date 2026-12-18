@@ -201,8 +201,11 @@ SECTIONS {
   .clear 0x6eed7a : { *(.clear) }
   .randomactor 0x6eedf5 : { *(.randomactor) }
   .firstactor 0x6ef35c : { *(.firstactor) }
+  .allowcenter 0x6ef83e : { *(.allowcenter) }
   .centerxy 0x6ef844 : { *(.centerxy) }
+  .allowfocus 0x6efa0e : { *(.allowfocus) }
   .focus 0x6efa14 : { *(.focus) }
+  .upper 0x6efbea : { *(.upper) }
   .entryhp 0x6f72ee : { *(.entryhp) }
   .hud 0x7785e4 : { *(.hud) }
   .sub 0x77890f : { *(.sub) }

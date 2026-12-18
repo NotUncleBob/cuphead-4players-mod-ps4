@@ -101,8 +101,12 @@ def service(uc,pc,size,label):
     if label=='CurrentMap':return finish(D)
     if label=='NewMapInit':return finish(D+0xa00)
     if label=='GetTransform':return finish(a)
+    if label=='RandomInt':
+        assert b==0 and 0<=roll<c
+        return finish(roll)
     if label=='GetPosition':
-        w('xmm0',0x400000003f800000)
+        i=players.index(a)
+        w('xmm0',int.from_bytes(struct.pack('<ff',1.0+i,2.0-3*i),'little'))
         return finish()
     if label=='CreateMapPlayer':
         assert get(c+0x10)==0x400000003f800000 and not get(c+0x18,4)
@@ -167,7 +171,7 @@ def service(uc,pc,size,label):
     if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
-for label in ('CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -408,3 +412,29 @@ for second in (False,True):
     assert events[-1]==('map',2)
     assert bytes(m.mem_read(A,0x40))==initial
 print('PASS map entry with and without P2, opt-in return, removal, failed creation, intact native slots and animation flags')
+
+cases=0
+for active in (4,8,12,6,10,14):
+    reset(bool(active&2))
+    for i in (2,3):
+        activate(i,active&(1<<i))
+    assert invoke('party_array')==A
+    assert invoke('multi')&255
+    for losses in range(16):
+        dead={i for i in range(4) if losses&(1<<i)}
+        live=[i for i in range(4) if actor(i) and i not in dead]
+        wanted=players[live[0]] if live else 0
+        assert invoke('living_anchor',rdi=A)==wanted
+        for roll in range(max(1,len(live))):
+            chosen=invoke('random_survivor',rdi=A)
+            assert chosen==(players[live[roll]] if live else 0)
+        assert invoke('upper_position',rdi=A)==len(live)
+        if live:
+            x,y=struct.unpack('<ff',r('xmm0').to_bytes(16,'little')[:8])
+            assert abs(x-sum(1+i for i in live)/len(live))<1e-5
+            assert y==max(2-3*i for i in live)
+        cases+=1
+reset()
+assert invoke('party_array')==0
+assert not invoke('multi')
+print('PASS',cases,'survivor and camera combinations, including missing actors, negative height, revive and no survivors')

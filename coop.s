@@ -2695,6 +2695,12 @@ map_add:
     jmp pick_first
 .section .randomactor,"ax"
     jmp pick_random
+.section .upper,"ax"
+    jmp track_highest
+.section .allowcenter,"ax"
+    nop
+.section .allowfocus,"ax"
+    nop
 
 .section .coop,"ax"
 # Preserve original selection in ordinary one- and two-player scenes.
