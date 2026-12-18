@@ -1,3 +1,7 @@
+CoinSecond = 0x23e393;
+CoinDistance = 0x23e448;
+CoinReturn = 0x23e0c5;
+CoinCollect = 0x23e508;
 ParryCountReport = 0x6f6098;
 ParryCountResume = 0x6f6116;
 ParryChainReport = 0x6f651a;
@@ -209,6 +213,11 @@ SECTIONS {
   .recheck 0x2302ce : { *(.recheck) }
   .battle 0x239a81 : { *(.battle) }
   .advance 0x23a432 : { *(.advance) }
+  .coin_start 0x23e38c : { *(.coin_start) }
+  .coin_missing 0x23e3ff : { *(.coin_missing) }
+  .coin_gone 0x23e442 : { *(.coin_gone) }
+  .coin_far 0x23e4fb : { *(.coin_far) }
+  .coin_owner 0x23e501 : { *(.coin_owner) }
   .anynear 0x25c10b : { *(.anynear) }
   .anypress 0x25c186 : { *(.anypress) }
   .hostnear 0x25c279 : { *(.hostnear) }

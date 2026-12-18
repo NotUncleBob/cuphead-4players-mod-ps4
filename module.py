@@ -120,6 +120,16 @@ ranges.update(parry_count=(0x6f6091,7,0,7))
 assert orig[offset+0x6f6091:offset+0x6f6098].hex() == '448bb880000000', 'Unexpected parry_count site'
 ranges.update(parry_chain=(0x6f6513,7,0,7))
 assert orig[offset+0x6f6513:offset+0x6f651a].hex() == '448bb880000000', 'Unexpected parry_chain site'
+ranges.update(coin_start=(0x23e38c,7,0,7))
+assert orig[offset+0x23e38c:offset+0x23e393].hex() == '488b3d1582e601', 'Unexpected coin_start site'
+ranges.update(coin_missing=(0x23e3ff,6,0,6))
+assert orig[offset+0x23e3ff:offset+0x23e405].hex() == '0f84c0fcffff', 'Unexpected coin_missing site'
+ranges.update(coin_gone=(0x23e442,6,0,6))
+assert orig[offset+0x23e442:offset+0x23e448].hex() == '0f847dfcffff', 'Unexpected coin_gone site'
+ranges.update(coin_far=(0x23e4fb,6,0,6))
+assert orig[offset+0x23e4fb:offset+0x23e501].hex() == '0f86c4fbffff', 'Unexpected coin_far site'
+ranges.update(coin_owner=(0x23e501,7,0,7))
+assert orig[offset+0x23e501:offset+0x23e508].hex() == '418bb680000000', 'Unexpected coin_owner site'
 b=Path("build/coop.elf").read_bytes()
 def section(i):return struct.unpack_from('<II4Q2I2Q',b,struct.unpack_from('<Q',b,40)[0]+64*i)
 N,table=struct.unpack_from('<HH',b,60);tab=section(table)[4]
@@ -148,5 +158,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='a228ff60b6cba76c82367ddbdde6e972ffb58100e9420eed69af25e1d1b120bb', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='025c6268da72e085549a179b1774c0950005cc80b7bb91a4f3d0730cd8918381', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)

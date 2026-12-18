@@ -3916,3 +3916,46 @@ parry_chain_owner:
     cmp ecx, 1
     jbe ParryChainResume
     jmp ParryChainReport
+
+# LevelCoin.Update has two unrolled distance checks. When the first
+# misses, its saved player pointer in R15 is dead until the epilogue.
+# Reuse that register as a cursor for the remaining candidates.
+.section .coin_start,"ax"
+    jmp coin_start
+.section .coin_missing,"ax"
+    je coin_next
+.section .coin_gone,"ax"
+    je coin_next
+.section .coin_far,"ax"
+    jbe coin_next
+.section .coin_owner,"ax"
+    jmp coin_owner
+.section .modal,"ax"
+coin_start:
+    mov r15d, 1
+    mov rdi, [rip+PauseContext]
+    jmp CoinSecond
+coin_next:
+    inc r15d
+    cmp r15d, 4
+    jae CoinReturn
+    mov esi, r15d
+    call find_extra
+    test rax, rax
+    je coin_next
+    mov r14, rax
+    mov rdi, rax
+    xor esi, esi
+    call IsDead
+    test al, al
+    jne coin_next
+    # Reuse the original transform, center, distance and strict radius.
+    jmp CoinDistance
+coin_owner:
+    mov esi, [r14+0x80]
+    cmp r15d, 1
+    je CoinCollect
+    # The save has two profiles. Use the game's shared coin owner,
+    # identical to MapCoin, and let ApplyLevelCoins credit both wallets.
+    mov esi, 0x7ffffffe
+    jmp CoinCollect
