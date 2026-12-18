@@ -116,6 +116,10 @@ ranges.update(options_key0=(0x3ab9dc,5,0,5))
 ranges.update(options_key1=(0x3ab9fc,5,0,5))
 ranges.update(options_key2=(0x3abb36,5,0,5))
 ranges.update(options_key3=(0x3ae41e,5,0,5))
+ranges.update(parry_count=(0x6f6091,7,0,7))
+assert orig[offset+0x6f6091:offset+0x6f6098].hex() == '448bb880000000', 'Unexpected parry_count site'
+ranges.update(parry_chain=(0x6f6513,7,0,7))
+assert orig[offset+0x6f6513:offset+0x6f651a].hex() == '448bb880000000', 'Unexpected parry_chain site'
 b=Path("build/coop.elf").read_bytes()
 def section(i):return struct.unpack_from('<II4Q2I2Q',b,struct.unpack_from('<Q',b,40)[0]+64*i)
 N,table=struct.unpack_from('<HH',b,60);tab=section(table)[4]
@@ -144,5 +148,5 @@ pack_into('<i',dst,offset+0x6f39f3,0x2bee70-0x6f39f7)
 dst[offset+0x9b91a8]=0x82
 assert len(dst)==len(orig)
 print('Module SHA256',sha(dst))
-assert sha(dst)=='2cac2e35a15dd9f0c3b08f50890e822af8d51721f3efbbe7be6531d55c303a78', 'Unexpected output. Check LLVM version.'
+assert sha(dst)=='a228ff60b6cba76c82367ddbdde6e972ffb58100e9420eed69af25e1d1b120bb', 'Unexpected output. Check LLVM version.'
 with Path('build',module).open('xb') as f:f.write(dst)

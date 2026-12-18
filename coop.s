@@ -3894,3 +3894,25 @@ options_left_tail:
     call options_press
 .section .options_key3,"ax"
     jmp options_press
+
+
+# After local meter and score updates, only the two console profiles
+# can report a parry. Let the native caller finish its own hit response.
+# Never credit an extra player's streak or achievement to someone else.
+.section .parry_count,"ax"
+    jmp parry_count_owner
+.section .parry_chain,"ax"
+    jmp parry_chain_owner
+.section .modal,"ax"
+parry_count_owner:
+    mov r15d, [rax+0x80]
+    lea ecx, [r15-2]
+    cmp ecx, 1
+    jbe ParryCountResume
+    jmp ParryCountReport
+parry_chain_owner:
+    mov r15d, [rax+0x80]
+    lea ecx, [r15-2]
+    cmp ecx, 1
+    jbe ParryChainResume
+    jmp ParryChainReport

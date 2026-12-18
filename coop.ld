@@ -1,3 +1,7 @@
+ParryCountReport = 0x6f6098;
+ParryCountResume = 0x6f6116;
+ParryChainReport = 0x6f651a;
+ParryChainResume = 0x6f6591;
 OptionUpLoop = 0x3abbf4;
 OptionUpApply = 0x3abd56;
 OptionUpContinue = 0x3abdaf;
@@ -272,6 +276,8 @@ SECTIONS {
   .allowfocus 0x6efa0e : { *(.allowfocus) }
   .focus 0x6efa14 : { *(.focus) }
   .upper 0x6efbea : { *(.upper) }
+  .parry_count 0x6f6091 : { *(.parry_count) }
+  .parry_chain 0x6f6513 : { *(.parry_chain) }
   .entryhp 0x6f72ee : { *(.entryhp) }
   .hud 0x7785e4 : { *(.hud) }
   .sub 0x77890f : { *(.sub) }
