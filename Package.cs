@@ -18,7 +18,7 @@ public static class GroundCuphead104 {
         if(!ok) throw new InvalidDataException(name);
     }
     const string Mod="Media/Modules/Il2CppUserAssemblies.prx";
-    const string ExpectedModuleHash="5771C578B1E13BB12A6E8CA4CE64F0CC3212784126EF38DF9E2B447AB3E2A976";
+    const string ExpectedModuleHash="989D1BAD9DB838867597B14E38F4FEA55C073E905A3285125C5A55606BF0F35E";
     // Read only the six metadata files used in an update of this edition.
     static void Metadata(string path,string dir) {
         var entries=new Dictionary<EntryId,string> {
@@ -140,7 +140,7 @@ public static class GroundCuphead104 {
             Console.WriteLine("Results: "+string.Join(", ",result.GroupBy(x=>x.Item2).Select(g=>g.Key+" "+g.Count())));
             foreach(var r in result.Where(x=>x.Item2!=PkgValidator.ValidationResult.Ok))
                 Console.WriteLine(r.Item1.Name+" "+r.Item2);
-            Check(result.Count>=30 && result.All(x=>x.Item2==PkgValidator.ValidationResult.Ok),"Package validation");
+            Check(result.Count==35 && result.All(x=>x.Item2==PkgValidator.ValidationResult.Ok),"Package validation");
         }
         TestHelper.OpenPkgFilesystem(output,fs=>{
             var seen=new HashSet<string>();
@@ -161,7 +161,7 @@ public static class GroundCuphead104 {
                 Check(Convert.ToHexString(hash.GetHashAndReset())==(name==Mod?ExpectedModuleHash:Hash(files[name])),"Hash "+name);
             }
             Console.WriteLine("Recovered files "+seen.Count+"; game files "+seen.Count(n=>n.StartsWith("Media/")));
-            Check(seen.Count(n=>n.StartsWith("Media/"))==225 && seen.Contains("sce_sys/about/right.sprx"),"Files missing");
+            Check(seen.Count==227 && seen.Count(n=>n.StartsWith("Media/"))==225 && seen.Contains("sce_sys/about/right.sprx"),"Files missing");
         });
         Console.WriteLine("Result "+new FileInfo(output).Length+" "+Hash(output));
     }

@@ -118,7 +118,12 @@ NumberChildren = 0x15cb3e0;
 ChildByIndex = 0x15cb8a0;
 ReadController = 0x1650f30;
 SetController = 0x1650f80;
+IsPaused = 0x2b02f0;
 SECTIONS {
+  .tick 0x22e32d : { *(.tick) }
+  .protect 0x22f58e : { *(.protect) }
+  .recheck 0x2302ce : { *(.recheck) }
+  .roster 0x2ba610 : { *(.roster) }
   .survive 0x22e2c7 : { *(.survive) }
   .choose 0x22ec79 : { *(.choose) }
   .capacity1 0x22ec88 : { *(.capacity1) }

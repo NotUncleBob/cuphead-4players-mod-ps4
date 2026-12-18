@@ -1,0 +1,216 @@
+"""Exercise the linked x86-64 code with mocked Unity calls. Requires Unicorn 2.1.4."""
+from pathlib import Path
+import struct
+import sys
+import re
+import itertools
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_64, UC_HOOK_CODE
+from unicorn.x86_const import *
+src=Path(__file__).parent
+elf=Path(sys.argv[1] if len(sys.argv)>1 else 'build/coop.elf').read_bytes()
+def section(i):
+    return struct.unpack_from('<II4Q2I2Q',elf,struct.unpack_from('<Q',elf,40)[0]+64*i)
+def word(b,i):
+    return b[i:b.index(0,i)].decode()
+m=Uc(UC_ARCH_X86,UC_MODE_64)
+m.mem_map(0x200000,0x2000000)
+m.mem_map(0x3000000,0x300000)
+symbols={k:int(v,16) for k,v in re.findall(r'^(\w+) = (0x[0-9a-fA-F]+);', (src/'coop.ld').read_text(),re.M)}
+for n in range(struct.unpack_from('<H',elf,60)[0]):
+    i,kind,flags,address,start,size,link,*_=section(n)
+    if flags&2 and size:
+        m.mem_write(address,elf[start:start+size])
+    if kind==2:
+        off=section(link)[4]
+        for name,_,_,_,val,_ in struct.iter_unpack('<IBBHQQ',elf[start:start+size]):
+            if name: symbols[word(elf,off+name)]=val
+def put(a,v,w=8):
+    m.mem_write(a,int(v).to_bytes(w,'little'))
+def get(a,w=8):
+    return int.from_bytes(m.mem_read(a,w),'little')
+def r(key):
+    return m.reg_read(globals()['UC_X86_REG_'+key.upper()])
+def w(key,v):
+    m.reg_write(globals()['UC_X86_REG_'+key.upper()],v)
+def finish(v=0):
+    sp=r('rsp')
+    w('rax',v)
+    w('rip',get(sp))
+    w('rsp',sp+8)
+L,A,B,H,T,S,V,D,G,P=[0x3000000+i*0x1000 for i in range(10)]
+STOP=0x3210000
+players=[0x3100000+i*0x1000 for i in range(4)]
+pads=[0x3110000+i*0x1000 for i in range(4)]
+tags=[0x3120000+i*0x1000 for i in range(4)]
+pos,leave,join=0x3200010,0x3200020,0x3200030
+def actor(i):
+    return get(A+32+i*8)
+def activate(i,yes=True):
+    put(A+32+8*i,players[i] if yes else 0)
+def mask():
+    return sum(1<<i for i in range(4) if actor(i))
+def reset(second=False):
+    global connected,edges,held,dead,paused,blocked,events,names,failed
+    m.mem_write(L,bytes(0x20000))
+    connected=set(range(4))
+    dead=set()
+    edges=set()
+    held=set()
+    paused=blocked=failed=False
+    events=[]
+    names=tags.copy()
+    put(L+0x70,1,1)
+    put(L+0xd0,1,1)
+    put(L+0xb0,A)
+    put(L+0xd8,B)
+    put(L+0xa8,H)
+    put(H+0x60,H+0x100)
+    put(A+0x18,4)
+    put(B+0x18,4)
+    put(symbols['LevelType'],T)
+    put(T+0xa0,S)
+    put(S,L)
+    put(L+16,1)
+    put(symbols['ManagerType'],G)
+    put(G+0xa0,P)
+    put(P+8,int(second),1)
+    put(V+0x200,pos)
+    put(V+0x290,leave)
+    put(V+0x2b0,join)
+    for i in range(4):
+        put(players[i],V)
+        put(players[i]+0x10,1)
+        put(players[i]+0x80,i,4)
+        put(pads[i]+0x38,pads[i])
+        put(pads[i]+0x30,pads[i])
+        activate(i,i==0 or (i==1 and second))
+def invoke(name,**values):
+    sp=0x32f0008
+    put(sp,STOP)
+    w('rsp',sp)
+    w('rbp',sp+0x8000)
+    for k,v in values.items():w(k,v)
+    saved={k:r(k) for k in ('rbx','r12','r13','r14','r15','rbp')}
+    m.emu_start(symbols[name],STOP,count=8000)
+    assert r('rip')==STOP and r('rsp')==sp+8,(name,hex(r('rip')))
+    assert all(r(k)==v for k,v in saved.items()),(name,saved)
+    return r('rax')
+def service(uc,pc,size,label):
+    assert r('rsp')%16==8,(hex(pc),label)
+    a,b,c=r('rdi'),r('rsi'),r('rdx')
+    if label=='IsPaused':return finish(paused)
+    if label=='Interrupting':return finish(blocked)
+    if label=='GetPlayerInput':return finish(pads[b])
+    if label=='JoystickCount':return finish(int(pads.index(a) in connected))
+    if label=='MappedButton':return finish((pads.index(a),b) in held)
+    if label=='Pressed':return finish((pads.index(a),b) in edges)
+    if label=='IsDead':return finish(players.index(a) in dead)
+    if label=='ReadName':return finish(names[players.index(a)])
+    if label=='WriteName':
+        names[players.index(a)]=b
+        return finish()
+    if label=='Position':
+        w('xmm0',0x400000003f800000+players.index(a))
+        w('xmm1',0)
+        return finish()
+    if label=='CreatePlayer':
+        assert c==get(L+0x6c,4) and not actor(b)
+        assert all(not actor(i) or names[i]==tags[0] for i in range(1,4))
+        events.append(('create',b))
+        return finish(0 if failed else players[b])
+    if label=='Join':
+        i=players.index(a)
+        assert actor(i)==a and names==tags
+        events.append(('join',i))
+        return finish()
+    if label=='hud_for':
+        assert a==H and actor(b)
+        events.append(('hud',b))
+        return finish()
+    if label=='Leave':
+        assert not actor(b) and players.index(a)==b
+        events.append(('leave',b))
+        return finish()
+    if label=='SetPlayer':
+        assert a==0 and c==0
+        events.append(('clear',b))
+        return finish()
+    if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
+    raise AssertionError(label)
+symbols.update(Position=pos,Leave=leave,Join=join)
+for label in ('IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+    pc=symbols[label]
+    m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
+def tick(*down):
+    edges.clear()
+    edges.update((i,2) for i in down)
+    invoke('level_tick',rdi=L)
+def leave_by_chord(i):
+    held.update([(i,5),(i,6)])
+    for _ in range(59):tick()
+    assert actor(i)
+    tick()
+    held.clear()
+    assert not actor(i)
+count=0
+for plane,second,order in itertools.product([0,1],[False,True],[(2,3),(3,2)]):
+    reset(second)
+    put(L+0x6c,plane,4)
+    start=mask()
+    tick()
+    assert mask()==start
+    for i in order:
+        tick(i)
+        start|=1<<i
+        assert mask()==start and names==tags
+    assert len([1 for k,i in events if k=='hud'])==2
+    if not second:
+        assert invoke('protected_create',r13=A,rsi=1,rdx=plane)==players[1]
+        assert names==tags
+        activate(1)
+    for _ in range(61):tick()
+    leave_by_chord(order[0])
+    assert mask()==15^(1<<order[0])
+    assert events[-2:]==[('leave',order[0]),('clear',order[0])]
+    tick(order[0])
+    assert not actor(order[0])
+    for _ in range(30):tick()
+    tick(order[0])
+    assert mask()==15
+    leave_by_chord(order[1])
+    assert actor(0) and actor(1) and actor(order[0]) and not actor(order[1])
+    count+=1
+reset()
+connected.remove(2)
+tick(2,3)
+assert mask()==9
+connected.add(2)
+tick(2)
+assert mask()==13
+reset(True)
+failed=True
+tick(3)
+assert names==tags and mask()==3
+reset()
+paused=True
+tick(2,3)
+paused=False
+blocked=True
+tick(3)
+blocked=False
+assert mask()==1
+put(L+0xf0,1,1)
+tick(3)
+put(L+0xf0,0,1)
+assert mask()==1
+dead.add(0)
+tick(3)
+assert mask()==1
+dead.clear()
+tick(2,3)
+assert mask()==13
+dead.update([0,2])
+assert invoke('living_anchor',rdi=A)==players[3]
+dead.add(3)
+assert invoke('living_anchor',rdi=A)==0
+print('PASS',count,'ordered join/leave sequences, both modes, controller gap, blocked input, failed creation, simultaneous joins and survivor selection')
