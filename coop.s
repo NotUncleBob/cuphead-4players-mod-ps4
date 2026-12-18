@@ -984,8 +984,7 @@ filter_for_player:
     ret
 remember_chalice:
     mov [r14+0x168], rax
-    mov rdi, rax
-    mov rsi, [r14+0x70]
+    jmp dress_chalice
 refresh_chalice:
     # Apply the native parameter on activation or color restoration.
     test rsi, rsi
@@ -2908,3 +2907,51 @@ title_reset:
     push rbx
     push rax
     jmp TitleContinue
+
+
+.section .menu,"ax"
+# Each character uses a private material. Aim and jump shots hide the main
+# renderer. Set the same palette on their layers during sprite activation.
+dress_chalice:
+    mov rsi, [r14+0x70]
+    test rsi, rsi
+    je .LpaletteEnd
+    mov eax, [rsi+0x80]
+    sub eax, 2
+    cmp eax, 1
+    ja .LpaletteEnd
+    push rbx
+    push r12
+    push r15
+    mov rbx, [r14+0xa8]
+    call palette_array
+    mov rbx, [r14+0x120]
+    call palette_array
+    pop r15
+    pop r12
+    pop rbx
+    mov rdi, [r14+0x168]
+    mov rsi, [r14+0x70]
+    jmp refresh_chalice
+.LpaletteEnd:
+    ret
+# Private helper called only from dress_chalice. RBX holds the array.
+palette_array:
+    test rbx, rbx
+    je .LpaletteEnd
+    mov r15, [rbx+0x18]
+    cmp r15, 32
+    ja .LpaletteEnd
+    push rax
+    xor r12d, r12d
+.LlayerLoop:
+    cmp r12d, r15d
+    jae .LlayersDone
+    mov rdi, [rbx+r12*8+0x20]
+    mov rsi, [r14+0x70]
+    call refresh_chalice
+    inc r12d
+    jmp .LlayerLoop
+.LlayersDone:
+    pop rax
+    ret

@@ -1,3 +1,5 @@
+OriginalKey = 0x26b280;
+SetSelection = 0x7810a0;
 OwnerContinue = 0x6e8188;
 OwnsController = 0xd9b280;
 SlotContinue = 0x6ea506;
@@ -191,6 +193,7 @@ SECTIONS {
   .coop 0x2b9810 : { *(.coop) }
   .roster 0x2ba610 : { *(.roster) }
   .noinfo 0x2be510 : { *(.noinfo) }
+  .menu 0x2be520 : { *(.menu) }
   .display 0x2bec89 : { *(.display) }
   .stats 0x2bee70 : { *(.stats) }
   .fallback 0x2bef56 : { *(.fallback) }
