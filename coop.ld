@@ -120,37 +120,38 @@ ReadController = 0x1650f30;
 SetController = 0x1650f80;
 IsPaused = 0x2b02f0;
 SECTIONS {
-  .tick 0x22e32d : { *(.tick) }
-  .protect 0x22f58e : { *(.protect) }
-  .recheck 0x2302ce : { *(.recheck) }
-  .roster 0x2ba610 : { *(.roster) }
   .survive 0x22e2c7 : { *(.survive) }
+  .tick 0x22e32d : { *(.tick) }
   .choose 0x22ec79 : { *(.choose) }
   .capacity1 0x22ec88 : { *(.capacity1) }
   .capacity2 0x22ecab : { *(.capacity2) }
-  .latea 0x22f593 : { *(.latea) }
-  .fallback 0x2bef56 : { *(.fallback) }
-  .ex 0x2bef6a : { *(.ex) }
-  .box 0x2bf095 : { *(.box) }
-  .padstate 0x2bf254 : { *(.padstate) }
-  .mapthird 0x6e332a : { *(.mapthird) }
   .count 0x22ed9d : { *(.count) }
   .spawn 0x22f11b : { *(.spawn) }
+  .protect 0x22f58e : { *(.protect) }
+  .latea 0x22f593 : { *(.latea) }
   .lateb 0x22f5e1 : { *(.lateb) }
   .retire 0x230240 : { *(.retire) }
+  .recheck 0x2302ce : { *(.recheck) }
   .battle 0x239a81 : { *(.battle) }
   .advance 0x23a432 : { *(.advance) }
   .key 0x26b3ec : { *(.key) }
   .coop 0x2b9810 : { *(.coop) }
+  .roster 0x2ba610 : { *(.roster) }
   .noinfo 0x2be510 : { *(.noinfo) }
   .display 0x2bec89 : { *(.display) }
   .stats 0x2bee70 : { *(.stats) }
+  .fallback 0x2bef56 : { *(.fallback) }
+  .ex 0x2bef6a : { *(.ex) }
+  .box 0x2bf095 : { *(.box) }
+  .padstate 0x2bf254 : { *(.padstate) }
   .loadout 0x6dfc40 : { *(.loadout) }
+  .mapthird 0x6e332a : { *(.mapthird) }
   .format 0x6e3390 : { *(.format) }
   .inputs 0x6e67d7 : { *(.inputs) }
   .clear 0x6eed7a : { *(.clear) }
   .centerxy 0x6ef844 : { *(.centerxy) }
   .focus 0x6efa14 : { *(.focus) }
+  .entryhp 0x6f72ee : { *(.entryhp) }
   .hud 0x7785e4 : { *(.hud) }
   .sub 0x77890f : { *(.sub) }
   .notify 0x778aea : { *(.notify) }

@@ -204,6 +204,7 @@ choose_count:
     je .Lalloc
     mov dword ptr [r15+0xd1], 0
     mov word ptr [r15+0xd5], 0
+    mov byte ptr [r15+0xd7], 0
     mov r12d, 4
 .Lalloc:
     mov rbx, [rip + PlayerArrayType]
@@ -237,10 +238,14 @@ choose_count:
     xor ecx, ecx
     call CreatePlayer
     mov [rbx + 0x28], rax
+    or byte ptr [r15+0xd7], 2
     jmp spawn_end
 .global join_actor
 .section .coop,"ax"
 join_actor:
+    push rdi
+    call note_initial_join
+    pop rdi
     mov rcx, [rdi]
     mov rsi, [rcx + 0x2b8]
     jmp [rcx + 0x2b0]
@@ -1709,4 +1714,86 @@ protected_create:
     pop r14
     pop r12
     pop rbx
+    ret
+
+.section .entryhp,"ax"
+    call set_join_hp
+.section .roster,"ax"
+# Two flags per player in Level padding. Low bits record participation
+# and high bits mark a pending first join, never an ordinary revival.
+.global note_initial_join
+note_initial_join:
+    mov ecx, [rdi+0x80]
+    lea edx, [rcx-1]
+    cmp edx, 2
+    ja .LnoNew
+    mov rdx, [rip+LevelType]
+    mov rdx, [rdx+0xa0]
+    mov rdx, [rdx]
+    test rdx, rdx
+    je .LnoNew
+    mov r8, [rdx+0xb0]
+    test r8, r8
+    je .LnoNew
+    cmp dword ptr [r8+0x18], 4
+    jne .LnoNew
+    cmp [r8+rcx*8+0x20], rdi
+    jne .LnoNew
+    mov eax, 1
+    shl eax, cl
+    test [rdx+0xd7], al
+    jne .Lrepeat
+    or [rdx+0xd7], al
+    shl al, 4
+    or [rdx+0xd7], al
+    ret
+.Lrepeat:
+    shl al, 4
+    not al
+    and [rdx+0xd7], al
+.LnoNew:
+    ret
+
+.global set_join_hp
+set_join_hp:
+    mov dword ptr [rbx+0x74], 1
+    mov rdx, [rip+LevelType]
+    test rdx, rdx
+    je .LhpEnd
+    mov rdx, [rdx+0xa0]
+    test rdx, rdx
+    je .LhpEnd
+    mov rdx, [rdx]
+    test rdx, rdx
+    je .LhpEnd
+    test byte ptr [rdx+0xd7], 0xe0
+    je .LhpEnd
+    mov r8, [rdx+0xb0]
+    test r8, r8
+    je .LhpEnd
+    cmp dword ptr [r8+0x18], 4
+    jne .LhpEnd
+    mov ecx, 3
+.LhpLoop:
+    mov rdi, [r8+rcx*8+0x20]
+    test rdi, rdi
+    je .LhpNext
+    cmp [rdi+0x68], rbx
+    jne .LhpNext
+    mov eax, 16
+    shl eax, cl
+    test [rdx+0xd7], al
+    je .LhpEnd
+    not al
+    and [rdx+0xd7], al
+    mov eax, [rbx+0x70]
+    lea ecx, [rax-1]
+    cmp ecx, 8
+    ja .LhpEnd
+    mov [rbx+0x74], eax
+    ret
+.LhpNext:
+    dec ecx
+    jne .LhpLoop
+.LhpEnd:
     ret
