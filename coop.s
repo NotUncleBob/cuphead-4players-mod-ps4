@@ -3033,6 +3033,26 @@ handle_menu:
     test r14d, r14d
     jne .LcancelRemoval
 .LmenuMove:
+    mov r14d, 2
+.LmenuNext:
+    mov esi, r14d
+    call gear_modifier
+    test rax, rax
+    jne .LmenuSkip
+    mov ebx, 16
+    mov esi, r14d
+    call try_pause
+    test al, al
+    jne .LmenuUp
+    mov ebx, 19
+    mov esi, r14d
+    call try_pause
+    test al, al
+    jne .LmenuDown
+.LmenuSkip:
+    inc r14d
+    cmp r14d, 4
+    jb .LmenuNext
 .LclearMenu:
     xor eax, eax
     jmp .LmenuEnd
@@ -3060,3 +3080,27 @@ host_press:
     xor edx, edx
     jmp Pressed
 menu_modifiers: .byte 5,6,11,12
+
+# Leave all other screens on the native accept and cancel handlers.
+.section .acceptone,"ax"
+    call menu_button
+.section .accepttwo,"ax"
+    call menu_button
+.section .cancelkey,"ax"
+    call menu_button
+.section .menu,"ax"
+menu_button:
+    push rbx
+    mov ebx, esi
+    call OriginalKey
+    test al, al
+    jne .LmenuButtonEnd
+    mov esi, 2
+    call try_pause
+    test al, al
+    jne .LmenuButtonEnd
+    mov esi, 3
+    call try_pause
+.LmenuButtonEnd:
+    pop rbx
+    ret

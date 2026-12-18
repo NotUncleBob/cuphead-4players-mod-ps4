@@ -482,6 +482,26 @@ invoke('clear_session')
 assert get(P+0x2c,4)==0xff and get(P+0x30)==B
 print('PASS controller ownership, unassigned controller, empty candidate and session boundaries')
 
+for i in (2,3):
+    reset()
+    tick(i)
+    paused=True
+    for direction,expected in ((19,1),(16,0)):
+        edges={(i,direction)}
+        assert invoke('pause_shortcuts',rbx=H)
+        assert get(H+0x98,4)==expected
+    for action in (13,14):
+        edges={(i,action)}
+        assert invoke('menu_button',rdi=H,rsi=action)
+        dead.add(i)
+        assert not invoke('menu_button',rdi=H,rsi=action)
+        dead.clear()
+    held={(i,11)}
+    edges={(i,19)}
+    invoke('pause_shortcuts',rbx=H)
+    assert get(H+0x98,4)==0
+print('PASS P3 and P4 pause navigation, accept, cancel and equipment isolation')
+
 for i in range(4):
     reset()
     put(symbols['RecolorReady'],1,1)

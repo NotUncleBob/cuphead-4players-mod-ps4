@@ -224,6 +224,9 @@ SECTIONS {
   .refresh 0x77acdb : { *(.refresh) }
   .card 0x77bda7 : { *(.card) }
   .pausekeys 0x782e84 : { *(.pausekeys) }
+  .cancelkey 0x783062 : { *(.cancelkey) }
+  .accepttwo 0x783254 : { *(.accepttwo) }
+  .acceptone 0x7832eb : { *(.acceptone) }
   .pit 0x785583 : { *(.pit) }
   .groundmat 0x788d0c : { *(.groundmat) }
   .groundgold 0x788da1 : { *(.groundgold) }
