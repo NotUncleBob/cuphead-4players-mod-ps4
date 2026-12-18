@@ -1372,7 +1372,8 @@ move_box:
 .section .roster,"ax"
 # All calls are made from the level's own frame callback on the game thread.
 # Level + 0xd1..0xd7 is padding after Started and before BlockChaliceCharm.
-# Each extra slot has a connection flag, a leave counter and a join cooldown.
+# Each extra slot has a connection flag, a reserved byte and a join cooldown.
+# The reserved bytes at 0xd2 and 0xd5 track a removal prompt and its visibility.
 # No managed pointers are stored in this padding.
 finish_level_update:
     mov rdi, rbx
@@ -1411,6 +1412,8 @@ level_tick:
     call IsPaused
     test al, al
     jne .LtickReturn
+    mov byte ptr [rbx+0xd2], 0
+    mov byte ptr [rbx+0xd5], 0
     xor edi, edi
     xor esi, esi
     call Interrupting
@@ -1468,32 +1471,9 @@ update_slot:
     mov rax, [r13+r12*8+0x20]
     test rax, rax
     je .LrequestJoin
-    cmp qword ptr [rax+0x10], 0
-    je .LslotDone
-    mov rdi, rbx
-    mov esi, 6
-    xor edx, edx
-    call MappedButton
-    test al, al
-    je .LreleaseChord
-    mov rdi, rbx
-    mov esi, 5
-    xor edx, edx
-    call MappedButton
-    test al, al
-    je .LreleaseChord
-    inc byte ptr [r14+1]
-    cmp byte ptr [r14+1], 60
-    jb .LslotDone
-    mov rdi, r15
-    mov esi, r12d
-    call leave_slot
-    mov byte ptr [r14+2], 30
-    jmp .LreleaseChord
+    jmp .LslotDone
 .Lunplugged:
     mov byte ptr [r14], 0
-.LreleaseChord:
-    mov byte ptr [r14+1], 0
     jmp .LslotDone
 .LrequestJoin:
     # Restore only a returning volunteer with a connected controller.
@@ -2539,43 +2519,6 @@ map_slot:
     and [r15+0x6f], r14b
     jmp .LmapSlotEnd
 .LmapActive:
-    mov rdi, rbx
-    mov esi, 6
-    xor edx, edx
-    call MappedButton
-    test al, al
-    je .LmapSlotEnd
-    mov rdi, rbx
-    mov esi, 5
-    xor edx, edx
-    call Pressed
-    test al, al
-    je .LmapSlotEnd
-    xor edi, edi
-    mov rsi, [rip+MapSearch]
-    test rsi, rsi
-    je .LmapSlotEnd
-    call FindMapControllers
-    test rax, rax
-    je .LmapSlotEnd
-    mov ecx, [rax+0x18]
-.LmapScan:
-    dec ecx
-    js .LmapSlotEnd
-    mov rdi, [rax+rcx*8+0x20]
-    test rdi, rdi
-    je .LmapScan
-    cmp [rdi+0x68], r12d
-    jne .LmapScan
-    cmp qword ptr [rdi+0x10], 0
-    je .LmapScan
-    xor esi, esi
-    call MapLeave
-    not r14b
-    and [r15+0x6e], r14b
-    mov rax, [rip+ManagerType]
-    mov rax, [rax+0xa0]
-    and [rax+0x2d], r14b
 .LmapSlotEnd:
     pop r15
     pop r14

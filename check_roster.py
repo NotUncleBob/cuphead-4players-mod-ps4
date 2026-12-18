@@ -180,12 +180,21 @@ def tick(*down):
     edges.clear()
     edges.update((i,2) for i in down)
     invoke('level_tick',rdi=L)
-def leave_by_chord(i):
+def check_protected_exit(i):
+    global paused, held, edges
     held.update([(i,5),(i,6)])
     for _ in range(59):tick()
     assert actor(i)
     tick()
     held.clear()
+    assert actor(i)
+    paused=True
+    held={(0,6)}
+    edges={(0,18 if i==2 else 20)}
+    assert invoke('pause_shortcuts')
+    paused=False
+    held.clear()
+    edges.clear()
     assert not actor(i)
 count=0
 for plane,second,order in itertools.product([0,1],[False,True],[(2,3),(3,2)]):
@@ -204,7 +213,7 @@ for plane,second,order in itertools.product([0,1],[False,True],[(2,3),(3,2)]):
         assert names==tags
         activate(1)
     for _ in range(61):tick()
-    leave_by_chord(order[0])
+    check_protected_exit(order[0])
     assert mask()==15^(1<<order[0])
     assert events[-2:]==[('leave',order[0]),('clear',order[0])]
     tick(order[0])
@@ -212,7 +221,7 @@ for plane,second,order in itertools.product([0,1],[False,True],[(2,3),(3,2)]):
     for _ in range(30):tick()
     tick(order[0])
     assert mask()==15
-    leave_by_chord(order[1])
+    check_protected_exit(order[1])
     assert actor(0) and actor(1) and actor(order[0]) and not actor(order[1])
     count+=1
 reset()
@@ -281,7 +290,7 @@ for i in (1,2,3):
 reset()
 tick(2,3)
 for _ in range(60):tick()
-leave_by_chord(3)
+check_protected_exit(3)
 assert get(P+0x2d,1)==4
 for _ in range(40):tick()
 assert mask()==5
@@ -405,15 +414,15 @@ for second in (False,True):
     held={(3,6)}
     edges={(3,5)}
     invoke('map_update',rdi=players[0])
-    assert events[-1]==('mapleave',3)
-    assert get(P+0x2d,1)==4 and names==tags
+    assert ('mapleave',3) not in events
+    assert get(P+0x2d,1)==12 and names==tags
     put(players[0]+0x6e,0,2)
     held.clear()
     edges.clear()
     invoke('map_update',rdi=players[0])
-    assert events[-1]==('map',2)
+    assert events[-2:]==[('map',2),('map',3)]
     assert bytes(m.mem_read(A,0x40))==initial
-print('PASS map entry with and without P2, opt-in return, removal, failed creation, intact native slots and animation flags')
+print('PASS map entry with and without P2, opt-in return, protected inputs, failed creation, intact native slots and animation flags')
 
 cases=0
 for active in (4,8,12,6,10,14):
