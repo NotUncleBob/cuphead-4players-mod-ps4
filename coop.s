@@ -2877,3 +2877,87 @@ upper_position:
     pop r14
     pop rbx
     ret
+
+.section .padowner,"ax"
+    jmp preserve_owner
+
+.section .roster,"ax"
+# CheckForControllerPress and CheckForUnconnectedControllerPress meet
+# here before PlayerManager.Update takes ownership of a controller.
+preserve_owner:
+    test r13, r13
+    je .Lprimary
+    mov rdi, rax
+    call second_candidate
+.Lprimary:
+    mov rdi, [rip+ManagerType]
+    jmp OwnerContinue
+
+.global second_candidate
+second_candidate:
+    test rdi, rdi
+    je .LnoCandidate
+    push rbx
+    push r14
+    push r15
+    mov rbx, rdi
+    mov r14d, 2
+.LownerLoop:
+    xor edi, edi
+    mov esi, r14d
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LownerNext
+    mov rdi, [rax+0x38]
+    test rdi, rdi
+    je .LownerNext
+    mov rsi, rbx
+    xor edx, edx
+    call OwnsController
+    test al, al
+    jne .Lreserved
+.LownerNext:
+    inc r14d
+    cmp r14d, 4
+    jb .LownerLoop
+    mov rax, rbx
+    jmp .LcandidateEnd
+.Lreserved:
+    xor eax, eax
+.LcandidateEnd:
+    pop r15
+    pop r14
+    pop rbx
+    ret
+.LnoCandidate:
+    xor eax, eax
+    ret
+
+# Only a session exit clears opt-ins and temporary equipment together.
+# Keep the character preference at +0x2c and the managed array at +0x30.
+.global clear_session
+clear_session:
+    mov rax, [rip+ManagerType]
+    test rax, rax
+    je .Lcleared
+    mov rax, [rax+0xa0]
+    test rax, rax
+    je .Lcleared
+    mov byte ptr [rax+0x2d], 0
+    mov word ptr [rax+0x2e], 0
+.Lcleared:
+    ret
+slot_reset:
+    push rbp
+    mov rbp, rsp
+    call clear_session
+    push r15
+    jmp SlotContinue
+title_reset:
+    push rbp
+    mov rbp, rsp
+    call clear_session
+    push rbx
+    push rax
+    jmp TitleContinue

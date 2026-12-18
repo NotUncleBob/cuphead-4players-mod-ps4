@@ -1,3 +1,7 @@
+OwnerContinue = 0x6e8188;
+OwnsController = 0xd9b280;
+SlotContinue = 0x6ea506;
+TitleContinue = 0x6ea896;
 RandomInt = 0x15b7af0;
 FirstContinue = 0x6ef363;
 RandomContinue = 0x6eedfc;
@@ -198,6 +202,7 @@ SECTIONS {
   .mapthird 0x6e332a : { *(.mapthird) }
   .format 0x6e3390 : { *(.format) }
   .inputs 0x6e67d7 : { *(.inputs) }
+  .padowner 0x6e8181 : { *(.padowner) }
   .clear 0x6eed7a : { *(.clear) }
   .randomactor 0x6eedf5 : { *(.randomactor) }
   .firstactor 0x6ef35c : { *(.firstactor) }
