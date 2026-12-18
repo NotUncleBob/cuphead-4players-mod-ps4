@@ -98,6 +98,12 @@ def invoke(name,**values):
 def service(uc,pc,size,label):
     assert r('rsp')%16==8,(hex(pc),label)
     a,b,c=r('rdi'),r('rsi'),r('rdx')
+    if label=='ShopRestore':
+        events.append(('restored',a))
+        return finish()
+    if label=='ShopText':
+        events.append(('text',b.to_bytes(8,'little')))
+        return finish()
     if label=='TextFromBytes':
         return finish(get(b,8))
     if label=='CurrentSlot':return finish(0)
@@ -145,7 +151,7 @@ def service(uc,pc,size,label):
     if label in ('Playing','DefaultJoysticks','EnableJoysticks'):return finish()
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
-for label in ('CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+for label in ('ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -296,7 +302,7 @@ select(2,20)
 select(2,16)
 assert [choice(2,i) for i in range(3)]==[1,3,2]
 assert [choice(3,i) for i in range(3)]==[0,0,0]
-assert invoke('gear_preview',rsi=2).to_bytes(8,'little')==b'PEA CHS '
+assert invoke('gear_preview',rsi=2).to_bytes(8,'little')==b'P3  PEA '
 select(3,18)
 select(3,18)
 select(3,16)
@@ -316,3 +322,33 @@ invoke('apply_equipment',rdi=gear,rsi=3)
 assert get(gear+0x10,4)==0x123
 assert bytes(m.mem_read(D,0x500))==before
 print('PASS independent equipment, input, preview, locked items, supers, reset and unchanged source inventories')
+
+reset()
+owned={0x56d49a09}
+shop=D+0x700
+put(shop+0x108,1,4)
+put(shop+0x90,D+0xa00)
+put(shop+0x60,D+0xb00)
+put(D+0xb18,4,4)
+put(P+0x38,P+0x200)
+put(P+0x2d,12,1)
+put(D+0x60,D+0x200)
+put(D+0x218,D+0x300)
+put(D+0x220,D+0x400)
+before=bytes(m.mem_read(D,0x500))
+held={(3,11)}
+edges={(3,18)}
+invoke('shop_options',rdi=shop)
+assert events==[('text',b'P4  PEA ')]
+assert choice(3,0)==1 and choice(2,0)==0
+held.clear()
+invoke('shop_options',rdi=shop)
+invoke('shop_options',rdi=shop)
+assert events[1:]==[('restored',shop)] and get(P+0x2d,1)==12
+put(shop+0x50,1,4)
+held={(2,11)}
+edges={(2,18)}
+invoke('shop_options',rdi=shop)
+assert len(events)==2 and choice(2,0)==0
+assert bytes(m.mem_read(D,0x500))==before
+print('PASS shop preview, restoration and independent selection without inventory writes')

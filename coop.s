@@ -2305,6 +2305,13 @@ gear_preview:
     mov byte ptr [rsp+8], 83
     mov byte ptr [rsp+9], al
     mov byte ptr [rsp+10], 0
+    movq xmm0, [rsp]
+    mov eax, [rsp+8]
+    movq [rsp+4], xmm0
+    mov [rsp+12], eax
+    mov dword ptr [rsp], 0x20203050
+    lea eax, [r14+49]
+    mov [rsp+1], al
     mov rsi, rsp
     xor edi, edi
     xor edx, edx
@@ -2314,4 +2321,79 @@ gear_preview:
     pop r15
     pop r14
     pop rbx
+    ret
+
+
+.section .shopkeys,"ax"
+    jmp shop_dispatch
+.section .roster,"ax"
+shop_dispatch:
+    mov rdi, r15
+    call shop_options
+    mov eax, [r15+0x108]
+    jmp ShopContinue
+
+# Borrow the description line of the first shop panel while an extra
+# controller holds the preview key. The purchase path is unchanged.
+.global shop_options
+shop_options:
+    cmp dword ptr [rdi+0x50], 0
+    jne .LshopExit
+    cmp dword ptr [rdi+0x108], 1
+    jne .LshopExit
+    cmp byte ptr [rdi+0x138], 0
+    jne .LshopExit
+    cmp qword ptr [rdi+0x90], 0
+    je .LshopExit
+    mov rax, [rdi+0x60]
+    test rax, rax
+    je .LshopExit
+    mov edx, [rdi+0x10c]
+    cmp edx, [rax+0x18]
+    jae .LshopExit
+    push rbx
+    push r14
+    push r15
+    mov r15, rdi
+    mov rax, [rip+ManagerType]
+    test rax, rax
+    je .LshopDone
+    mov r14, [rax+0xa0]
+    test r14, r14
+    je .LshopDone
+    cmp qword ptr [r14+0x38], 0
+    je .LshopDone
+    mov ebx, 2
+.LshopSlot:
+    mov esi, ebx
+    call gear_modifier
+    test rax, rax
+    jne .LshopSelect
+    inc ebx
+    cmp ebx, 4
+    jb .LshopSlot
+    test byte ptr [r14+0x2d], 1
+    je .LshopDone
+    and byte ptr [r14+0x2d], -2
+    mov rdi, r15
+    xor esi, esi
+    call ShopRestore
+    jmp .LshopDone
+.LshopSelect:
+    mov esi, ebx
+    call gear_keys
+    mov esi, ebx
+    call gear_preview
+    test rax, rax
+    je .LshopDone
+    mov rsi, rax
+    mov rdi, [r15+0x90]
+    xor edx, edx
+    call ShopText
+    or byte ptr [r14+0x2d], 1
+.LshopDone:
+    pop r15
+    pop r14
+    pop rbx
+.LshopExit:
     ret

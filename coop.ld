@@ -1,3 +1,6 @@
+ShopContinue = 0x2885aa;
+ShopRestore = 0x288890;
+ShopText = 0xcd5660;
 CurrentSlot = 0x6b1ee0;
 ReadSlot = 0x6b1f80;
 SuperUnlocked = 0x6d8280;
@@ -166,6 +169,7 @@ SECTIONS {
   .battle 0x239a81 : { *(.battle) }
   .advance 0x23a432 : { *(.advance) }
   .key 0x26b3ec : { *(.key) }
+  .shopkeys 0x2885a3 : { *(.shopkeys) }
   .coop 0x2b9810 : { *(.coop) }
   .roster 0x2ba610 : { *(.roster) }
   .noinfo 0x2be510 : { *(.noinfo) }
