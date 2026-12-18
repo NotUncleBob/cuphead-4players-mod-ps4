@@ -693,6 +693,63 @@ flight_chalice:
 paint_reset:
     jmp rax
 
+# P4 only. Read the inactive Animator reference at level start.
+# Leave it disabled and keep no pointers across levels.
+custom_frame:
+    cmp ebx, 3
+    jne frame_chalice
+    push r12
+    push r13
+    mov r12, [r14+0x88]
+    test r12, r12
+    je .LframeDone
+    mov rdi, r12
+    xor esi, esi
+    call NumberChildren
+    cmp eax, 1
+    jne .LframeDone
+    mov rdi, r12
+    xor esi, esi
+    xor edx, edx
+    call ChildByIndex
+    test rax, rax
+    je .LframeDone
+    mov r12, rax
+    mov rdi, r14
+    xor esi, esi
+    call ActorAnimator
+    test rax, rax
+    je .LframeDone
+    mov r13, rax
+    mov rsi, [rip+AnimatorMethod]
+    test rsi, rsi
+    je .LframeDone
+    mov rdi, r12
+    call AnimatorOnChild
+    test rax, rax
+    je .LframeDone
+    mov rdi, rax
+    xor esi, esi
+    call ReadController
+    test rax, rax
+    je .LframeDone
+    mov r12, rax
+    mov rdi, r13
+    xor esi, esi
+    call ReadController
+    cmp rax, r12
+    je .LframeDone
+    test rax, rax
+    je .LframeDone
+    mov rdi, r13
+    mov rsi, r12
+    xor edx, edx
+    call SetController
+.LframeDone:
+    pop r13
+    pop r12
+    jmp frame_chalice
+
 .section .format,"ax"
 space:
     push 32
