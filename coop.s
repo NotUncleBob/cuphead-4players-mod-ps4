@@ -773,6 +773,196 @@ try_pause:
     pop rcx
     ret
 
+# LevelHUD.LevelInit attaches and activates the P2 HUD.
+# Reuse the inactive prefab the game loads when P2 joins.
+.section .hud,"ax"
+    mov rdi, r12
+    mov rsi, rax
+    call mount_ui
+    mov rdi, [r12 + 0x68]
+    mov rsi, r14
+    xor edx, edx
+    call InitUI
+    mov rdi, r12
+    call hud_three
+    # R15 still holds P1. Both routines preserve it.
+    # Leave [rbp - 0x30] alone. It holds the incoming RAX here.
+    jmp hud_continue
+# RDI holds LevelHUD and RSI holds the clone. Return the clone transform.
+mount_ui:
+    push rbx
+    push r14
+    push r15
+    mov r14, rdi
+    mov rbx, rsi
+    mov rdi, rbx
+    xor esi, esi
+    call GameObject
+    mov rdi, rax
+    mov esi, 1
+    xor edx, edx
+    call SetActive
+    mov rdi, rbx
+    xor esi, esi
+    call GetTransform
+    mov r15, rax
+    mov rdi, [r14 + 0x58]
+    xor esi, esi
+    call GetTransform
+    mov rdi, rax
+    xor esi, esi
+    call Parent
+    mov rdi, r15
+    mov rsi, rax
+    xor edx, edx
+    xor ecx, ecx
+    call SetParent
+    mov rax, r15
+    pop r15
+    pop r14
+    pop rbx
+    ret
+
+.section .coop,"ax"
+hud_three:
+    push rbx
+    mov rbx, rdi
+    mov esi, 2
+    call hud_for
+    mov rdi, rbx
+    mov esi, 3
+    call hud_for
+    pop rbx
+    ret
+hud_for:
+    test rdi, rdi
+    je .LskipHUD
+    cmp qword ptr [rdi + 0x60], 0
+    je .LskipHUD
+    push rbx
+    push r14
+    push r15
+    mov r14, rdi
+    call find_extra
+    test rax, rax
+    je .LendHUD
+    mov r15, rax
+    mov rdx, [rip + TemplateMethod]
+    mov rsi, [r14 + 0x60]
+    xor edi, edi
+    call CloneHUD
+    test rax, rax
+    je .LendHUD
+    mov rbx, rax
+    mov rdi, r14
+    mov rsi, rax
+    call mount_ui
+    mov r14, rax
+    # Apply the native P2 reflection before anchoring P4 at the top.
+    sub rsp, 16
+    movabs rax, 0x3f80000000000000
+    cmp dword ptr [r15 + 0x80], 3
+    jne .Lanchor
+    mov rdi, rbx
+    xor esi, esi
+    call SetupRight
+    movabs rax, 0x3f8000003f800000
+.Lanchor:
+    mov [rsp], rax
+    mov rdi, r14
+    movq xmm0, rax
+    xor esi, esi
+    call AnchorMin
+    mov rdi, r14
+    movq xmm0, [rsp]
+    xor esi, esi
+    call AnchorMax
+    add rsp, 16
+    mov rdi, r14
+    movabs rax, 0xc240000000000000
+    movq xmm0, rax
+    xor esi, esi
+    call SetPosition
+    mov rdi, rbx
+    mov rsi, r15
+    xor edx, edx
+    call InitUI
+.LendHUD:
+    pop r15
+    pop r14
+    pop rbx
+.LskipHUD:
+    ret
+# Keep health and card subscriptions. The weapon switch indicator writes
+# to a save slot that does not exist for P3.
+.section .sub,"ax"
+    jmp subscribe
+.section .notify,"ax"
+    jmp check_message
+.section .hud,"ax"
+subscribe:
+    cmp dword ptr [r12 + 0x80], 2
+    jae init_health
+    mov rdi, r12
+    xor esi, esi
+    jmp normal_weapon
+check_message:
+    mov r15, rax
+    cmp dword ptr [r12 + 0x80], 2
+    jae no_message
+    test r13b, r13b
+    jmp normal_message
+# Orient the P3 cards to the left. Preserve the player ID
+# and the events that supply the card values.
+.section .card,"ax"
+    jmp card_side
+.section .charge,"ax"
+    jmp charge_side
+.section .hud,"ax"
+charge_side:
+    mov eax, [rax + 0x80]
+    cmp eax, 1
+    je right_side
+    cmp eax, 3
+    je right_side
+    ja card_next
+    jmp charge_left
+# Remove each HUD with its actor. Keep references independent of P2.
+.section .refresh,"ax"
+    jmp refresh_ui
+.section .coop,"ax"
+refresh_ui:
+    mov rbx, [r15 + 0x90]
+    test rbx, rbx
+    je .LnormalHUD
+    mov esi, [rbx + 0x80]
+    cmp esi, 2
+    jb .LnormalHUD
+    call find_extra
+    cmp rax, rbx
+    je refresh_done
+    mov rdi, r15
+    xor esi, esi
+    call GameObject
+    mov rsi, rax
+    xor edi, edi
+    xor edx, edx
+    call DestroyObject
+    jmp refresh_done
+.LnormalHUD:
+    mov rbx, [r15 + 0x80]
+    jmp refresh_normal
+card_side:
+    cmp ebx, 3
+    je right_card
+    cmp ebx, 2
+    jne .LkeepCard
+    xor ebx, ebx
+.LkeepCard:
+    test ebx, ebx
+    jne card_skip
+    jmp card_left
+
 # Helpers for controller input, respawns and slot selection.
 .section .survive,"ax"
 .Lstarting:
