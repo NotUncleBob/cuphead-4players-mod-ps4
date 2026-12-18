@@ -3547,6 +3547,22 @@ near_partners:
     ret
 
 
+.section .dialogue_press0,"ax"
+    call dialogue_press
+.section .dialogue_press1,"ax"
+    call dialogue_press
+.section .dialogue_press2,"ax"
+    call dialogue_press
+.section .dialogue_press3,"ax"
+    call dialogue_press
+.section .dialogue_press4,"ax"
+    call dialogue_press
+.section .dialogue_press5,"ax"
+    call dialogue_press
+.section .dialogue_press6,"ax"
+    call dialogue_press
+.section .dialogue_release0,"ax"
+    call dialogue_release
 
 # The heap display is disabled. Keep all modal input local to known
 # dialogue and mission sites. No change to the global controller count.

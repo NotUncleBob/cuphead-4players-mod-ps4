@@ -214,7 +214,15 @@ SECTIONS {
   .ex 0x2bef6a : { *(.ex) }
   .box 0x2bf095 : { *(.box) }
   .padstate 0x2bf254 : { *(.padstate) }
+  .dialogue_press4 0x3151f1 : { *(.dialogue_press4) }
+  .dialogue_press5 0x315771 : { *(.dialogue_press5) }
   .maptick 0x335708 : { *(.maptick) }
+  .dialogue_press6 0x37dfd3 : { *(.dialogue_press6) }
+  .dialogue_release0 0x5b9ad8 : { *(.dialogue_release0) }
+  .dialogue_press0 0x5b9b61 : { *(.dialogue_press0) }
+  .dialogue_press1 0x5b9c74 : { *(.dialogue_press1) }
+  .dialogue_press2 0x5be575 : { *(.dialogue_press2) }
+  .dialogue_press3 0x5be653 : { *(.dialogue_press3) }
   .loadout 0x6dfc40 : { *(.loadout) }
   .ghostcheck 0x6e2b39 : { *(.ghostcheck) }
   .mapthird 0x6e332a : { *(.mapthird) }
