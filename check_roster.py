@@ -1171,8 +1171,8 @@ def check_ground(points, members, swapped, level_type=0):
         elif rear == (-490, -100) and size == 4:
             expected = [-608, -488, -368, -248]
         elif rear == (-575, 45):
-            expected = [-235, -575, -405] if size == 3 else [-575, -235, -575, -405]
-            heights = [45, 45, -70] if size == 3 else [-115, 45, 45, -70]
+            expected = [-235, -575, -405] if size == 3 else [-405, -235, -575, -405]
+            heights = [45, 45, -70] if size == 3 else [160, 45, 45, -70]
         elif rear == (-495, -150):
             expected = [-230, -230, 35] if size == 3 else [-230, 35, -175, 90]
             heights = [-238, 30, 170] if size == 3 else [-238, 170, 33, -183]
@@ -1187,6 +1187,8 @@ def check_ground(points, members, swapped, level_type=0):
             if rear == (-575, 45):
                 assert row[-1] == front and row[-2] == rear
                 assert max(x for x, y in row) <= -235
+                if size == 4:
+                    assert row[0] == (front[0], front[1] + 230)
             else:
                 assert max(x for x, y in row) <= 90
                 assert row[0][1] < -200

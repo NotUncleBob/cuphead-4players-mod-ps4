@@ -4289,8 +4289,8 @@ ground_position:
     ret
 
 # Keep the native pair away from the queen during the opening. The
-# third rider uses the next upper ledge. The fourth uses the level's
-# alternate Chalice entry above the repeated lower-left ledge.
+# third player uses the next upper ledge. The fourth uses the ledge
+# one full row above P1, away from the rising honey.
 .LhiveStart:
     mov eax, r9d
     dec eax
@@ -4302,13 +4302,13 @@ ground_position:
     cmp eax, 1
     je .LgroundReturn
     cmp eax, 3
-    je .LhiveLower
+    je .LhiveUpper
     subss xmm2, xmm3
     addss xmm0, xmm2
     addss xmm0, xmm2
     ret
-.LhiveLower:
-    movq xmm0, qword ptr [rip+.LhiveChalice]
+.LhiveUpper:
+    movq xmm0, qword ptr [rip+.LhiveAboveP1]
     ret
 
 # Leave the far right cloud clear of players during the dragon's intro.
@@ -4331,6 +4331,6 @@ ground_position:
 .LcloudThree:   .float -230, -238, -230, 30, 35, 170
 .LcloudFour:    .float -230, -238, 35, 170, -175, 33, 90, -183
 .LashtrayShift: .float 118
-.LhiveChalice:  .float -575, -115
+.LhiveAboveP1:  .float -405, 160
 .LoneAndHalf:   .float 1.5
 .LhalfStride:   .float 0.5
