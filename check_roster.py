@@ -1173,6 +1173,9 @@ def check_ground(points, members, swapped, level_type=0):
         elif rear == (-575, 45):
             expected = [-235, -575, -405] if size == 3 else [-575, -235, -575, -405]
             heights = [45, 45, -70] if size == 3 else [-115, 45, 45, -70]
+        elif rear == (-495, -150):
+            expected = [-230, -230, 35] if size == 3 else [-230, 35, -175, 90]
+            heights = [-238, 30, 170] if size == 3 else [-238, 170, 33, -183]
         elif round(rear[0], 1) == -604.3:
             expected = ([-723.95, -484.65, -245.35] if size == 3 else
                         [-604.3, -365, -484.65, -245.35])
@@ -1180,9 +1183,13 @@ def check_ground(points, members, swapped, level_type=0):
         assert all(abs(x - want) < 0.001 and y == height
                    for (x, y), want, height in zip(row, expected, heights)), (points, row, expected)
         assert abs(row[-1][0] - row[-2][0] - step) < 0.001
-        if rear == (-575, 45):
-            assert row[-1] == front and row[-2] == rear
-            assert max(x for x, y in row) <= -235
+        if rear in ((-575, 45), (-495, -150)):
+            if rear == (-575, 45):
+                assert row[-1] == front and row[-2] == rear
+                assert max(x for x, y in row) <= -235
+            else:
+                assert max(x for x, y in row) <= 90
+                assert row[0][1] < -200
             assert all(abs(x1-x2) >= 150 or abs(y1-y2) >= 150
                        for (x1, y1), (x2, y2) in itertools.combinations(row, 2))
         else:

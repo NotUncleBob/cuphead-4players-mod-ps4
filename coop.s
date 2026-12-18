@@ -4213,6 +4213,9 @@ ground_position:
     je .LgroundPair
     cmp r10, qword ptr [rip+.LhiveRear]
     je .LhiveStart
+    cmp r10, qword ptr [rip+.LdragonRear]
+    je .LcloudStart
+
     # Start at the rear point and advance one full native stride per rank.
     # Identify short or stepped platforms by their unique EU start points.
     subss xmm2, xmm3
@@ -4308,6 +4311,18 @@ ground_position:
     movq xmm0, qword ptr [rip+.LhiveChalice]
     ret
 
+# Leave the far right cloud clear of players during the dragon's intro.
+# Index the active slots from last to first. The last player takes the
+# lower rear cloud. With four, P1 takes the lower front cloud, preserving
+# the original 265-unit horizontal distance from P2.
+.LcloudStart:
+    lea rax, [rip+.LcloudThree]
+    cmp r9d, 3
+    je .LcloudRead
+    lea rax, [rip+.LcloudFour]
+.LcloudRead:
+    movq xmm0, [rax+r8*8]
+    ret
 .LtrainRear:    .float -450, -250
 .LcigarRear:    .float -490, -100
 .LhiveRear:     .float -575, 45
