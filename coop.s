@@ -4219,6 +4219,10 @@ ground_position:
     subss xmm3, xmm2
     jmp .LgroundPlace
 .LcheckAshtray:
+    cmp r10, qword ptr [rip+.LcigarRear]
+    jne .LcheckHive
+    subss xmm3, dword ptr [rip+.LashtrayShift]
+    jmp .LgroundPlace
 .LcheckHive:
     cmp r10, qword ptr [rip+.LhiveRear]
     jne .LgroundHeight
