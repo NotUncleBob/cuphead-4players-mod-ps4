@@ -1,0 +1,171 @@
+/* Link the co-op routines at the addresses used by the EU 01.04 module. */
+ReInputType = 0x20a7c78;
+InputsAddMethod = 0x20c3160;
+LookupPlayer = 0x905ed0;
+AddInput = 0x14c3180;
+SetPlayer = 0x6eec10;
+GetPlayerInput = 0x6eb0b0;
+ManagerType = 0x20a9c70;
+PlayerArrayType = 0x20ad708;
+JoystickCount = 0xd99af0;
+CreatePlayer = 0x272320;
+ReadName = 0x1295440;
+WriteName = 0x12979c0;
+Animation = 0x7a0ef0;
+Tint = 0x15c4710;
+IsDead = 0x246a30;
+GetPlayer = 0x6eeb90;
+GetFirst = 0x6ef320;
+PlayerAlive = 0x6eef00;
+PlayerCount = 0x6ef4b0;
+focus_end = 0x6ef9c0 + 0x193;
+center_end = 0x6ef7f0 + 0x193;
+PitCheck = 0x785650;
+no_input = 0x6e6610 + 0x264;
+input_tail = 0x6e6610 + 0x259;
+level_null = 0x22e1c0 + 0x18b;
+lose = 0x22e1c0 + 0x154;
+survive = 0x22e1c0 + 0x15c;
+spawn_null = 0x22eb70 + 0x6f1;
+charm_done = 0x22eb70 + 0x326;
+charm_two = 0x22eb70 + 0x2c3;
+alloc_start = 0x22eb70 + 0x110;
+spawn_end = 0x22eb70 + 0x6cc;
+Playing = 0xd8e7f0;
+DefaultJoysticks = 0xba81f0;
+EnableJoysticks = 0xba6740;
+RawButton = 0xe6e820;
+MappedButton = 0xd8eaa0;
+MappedAxis = 0xd93c80;
+AddText = 0x1335210;
+AddChar = 0x1335470;
+AddNumber = 0x1335350;
+ButtonsTitle = 0x20dd638;
+PrintGuard = 0x1ff0d98;
+padEnd = 0x2bf220 + 0xb0;
+boxText = 0x2be510 + 0xb50;
+LevelType = 0x20a9c50;
+DLCEnabled = 0x92f260;
+CloneLoadout = 0x11c7320;
+normal_loadout = 0x6f3810 + 0x1e7;
+apply_loadout = 0x6f3810 + 0x1f4;
+bad_player = 0x6f3810 + 0x825;
+AnimationIfMugman = 0x2bef56;
+late_end = 0x22f460 + 0x164;
+late_null = 0x22f460 + 0x23e;
+UsualButton = 0x7e4940;
+Interrupting = 0x21d290;
+Pressed = 0xd8ec00;
+ScreenHeight = 0x15c1560;
+BoxSize = 0x16ddbb0;
+print_box = 0x2be510 + 0xb94;
+hud_continue = 0x7783b0 + 0x3ea;
+InitUI = 0x778820;
+GameObject = 0x1281220;
+SetActive = 0x128a0f0;
+GetTransform = 0x12811d0;
+Parent = 0x15bc5a0;
+SetParent = 0x15ca040;
+TemplateMethod = 0x20c0ca0;
+CloneHUD = 0x1226ce0;
+AnchorMin = 0x15b9a10;
+AnchorMax = 0x15b9be0;
+SetPosition = 0x15b9ff0;
+init_health = 0x778820 + 0x134;
+normal_weapon = 0x778820 + 0xf4;
+no_message = 0x778820 + 0x4a8;
+normal_message = 0x778820 + 0x2d0;
+card_left = 0x77bd60 + 0x4f;
+card_skip = 0x77bd60 + 0x14a;
+right_side = 0x779a70 + 0x903;
+card_next = 0x779a70 + 0x7d0;
+charge_left = 0x779a70 + 0x8ad;
+refresh_done = 0x77aca0 + 0x202;
+refresh_normal = 0x77aca0 + 0x42;
+DestroyObject = 0x12977f0;
+SetupRight = 0x778e30;
+right_card = 0x77bd60 + 0xd0;
+frame_p1 = 0x9b8c60 + 0x8e;
+frame_p2 = 0x9b8c60 + 0x52;
+frame_mug = 0x9b8c60 + 0xcd;
+frame_chalice = 0x9b8c60 + 0x92;
+active_chalice = 0x9b43a0 + 0x41;
+active_regular = 0x9b43a0 + 0x4a;
+active_mug = 0x9b43a0 + 0x94;
+intro_mug = 0x9b8fe0 + 0xcd;
+intro_second = 0x9b8fe0 + 0x5c;
+intro_first = 0x9b8fe0 + 0x8e;
+IsUnlocked = 0x6d80b0;
+PrivateMaterial = 0x15bcce0;
+SharedMaterial = 0x15bcd90;
+RecolorReady = 0x20eb4a5;
+RecolorName = 0x20dffa0;
+MaterialFloat = 0x1290750;
+ReadColor = 0x15c4620;
+ProfileContinue = 0xc74c26;
+EqualNames = 0x11fea40;
+SelfActive = 0x128a150;
+ComponentObject = 0x1281220;
+SetObjectActive = 0x128a0f0;
+PlayerJoysticks = 0xd98d30;
+JoystickListType = 0x20a8da0;
+JoystickSystemId = 0xd72aa0;
+PadDetails = 0x129bd50;
+ActorAnimator = 0x25ac90;
+AnimatorMethod = 0x20b7678;
+AnimatorOnChild = 0x1226020;
+NumberChildren = 0x15cb3e0;
+ChildByIndex = 0x15cb8a0;
+ReadController = 0x1650f30;
+SetController = 0x1650f80;
+SECTIONS {
+  .survive 0x22e2c7 : { *(.survive) }
+  .choose 0x22ec79 : { *(.choose) }
+  .capacity1 0x22ec88 : { *(.capacity1) }
+  .capacity2 0x22ecab : { *(.capacity2) }
+  .latea 0x22f593 : { *(.latea) }
+  .fallback 0x2bef56 : { *(.fallback) }
+  .ex 0x2bef6a : { *(.ex) }
+  .box 0x2bf095 : { *(.box) }
+  .padstate 0x2bf254 : { *(.padstate) }
+  .mapthird 0x6e332a : { *(.mapthird) }
+  .count 0x22ed9d : { *(.count) }
+  .spawn 0x22f11b : { *(.spawn) }
+  .lateb 0x22f5e1 : { *(.lateb) }
+  .retire 0x230240 : { *(.retire) }
+  .battle 0x239a81 : { *(.battle) }
+  .advance 0x23a432 : { *(.advance) }
+  .key 0x26b3ec : { *(.key) }
+  .coop 0x2b9810 : { *(.coop) }
+  .noinfo 0x2be510 : { *(.noinfo) }
+  .display 0x2bec89 : { *(.display) }
+  .stats 0x2bee70 : { *(.stats) }
+  .loadout 0x6dfc40 : { *(.loadout) }
+  .format 0x6e3390 : { *(.format) }
+  .inputs 0x6e67d7 : { *(.inputs) }
+  .clear 0x6eed7a : { *(.clear) }
+  .centerxy 0x6ef844 : { *(.centerxy) }
+  .focus 0x6efa14 : { *(.focus) }
+  .hud 0x7785e4 : { *(.hud) }
+  .sub 0x77890f : { *(.sub) }
+  .notify 0x778aea : { *(.notify) }
+  .charge 0x77a30a : { *(.charge) }
+  .refresh 0x77acdb : { *(.refresh) }
+  .card 0x77bda7 : { *(.card) }
+  .pit 0x785583 : { *(.pit) }
+  .groundmat 0x788d0c : { *(.groundmat) }
+  .groundgold 0x788da1 : { *(.groundgold) }
+  .showchalice 0x78c210 : { *(.showchalice) }
+  .active 0x9b43d8 : { *(.active) }
+  .airmat 0x9b51d1 : { *(.airmat) }
+  .airgold 0x9b5266 : { *(.airgold) }
+  .airtint 0x9b528a : { *(.airtint) }
+  .planeid 0x9b8cad : { *(.planeid) }
+  .airintro 0x9b9033 : { *(.airintro) }
+  .airrender 0x9b926d : { *(.airrender) }
+  .airpaint 0x9babcc : { *(.airpaint) }
+  .resetplane 0x9bacda : { *(.resetplane) }
+  .reviveplane 0x9bb6b4 : { *(.reviveplane) }
+  .airweapon 0x9c7059 : { *(.airweapon) }
+  .profiles 0xc74c20 : { *(.profiles) }
+}

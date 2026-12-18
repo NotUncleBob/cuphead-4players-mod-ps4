@@ -1,0 +1,832 @@
+# Cuphead 4P - v1.04.1 - PS4 EU
+# Hide diagnostics. P4 uses the green plane in flight and the gold palette on land.
+.intel_syntax noprefix
+.section .coop,"ax"
+    # DEBUG_AssetPrinter.OnGUI only prints asset lists.
+    ret
+    .balign 16, 0x90
+pad_count:
+    push rax
+    xor edi, edi
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .LpadBack
+    mov rdi, [rax + 0x38]
+    test rdi, rdi
+    je .LpadMissing
+    xor esi, esi
+    call JoystickCount
+    jmp .LpadBack
+.LpadMissing:
+    xor eax, eax
+.LpadBack:
+    pop rcx
+    ret
+.section .inputs,"ax"
+    jmp setup_inputs
+.section .coop,"ax"
+setup_inputs:
+    # P1 has registered. ReInput and the player dictionary are ready.
+    mov rax, [rip + ReInputType]
+    mov rax, [rax + 0xa0]
+    mov rdi, [rax + 0x20]
+    test rdi, rdi
+    je no_input
+    mov [rsp], rdi
+    mov esi, 1
+    xor edx, edx
+    call LookupPlayer
+    mov rcx, [rip + InputsAddMethod]
+    mov rdi, rbx
+    mov rdx, rax
+    mov esi, 1
+    call AddInput
+    xor edi, edi
+    mov esi, 2
+    xor edx, edx
+    xor ecx, ecx
+    call SetPlayer
+    mov rdi, [rsp]
+    mov esi, 2
+    xor edx, edx
+    call LookupPlayer
+    mov rcx, [rip + InputsAddMethod]
+    mov rdi, rbx
+    mov rdx, rax
+    mov esi, 2
+    call AddInput
+    xor edi, edi
+    mov esi, 3
+    xor edx, edx
+    xor ecx, ecx
+    call SetPlayer
+    mov rdi, [rsp]
+    mov esi, 3
+    xor edx, edx
+    call LookupPlayer
+    mov rcx, [rip + InputsAddMethod]
+    mov rdi, rbx
+    mov rdx, rax
+    mov esi, 3
+    jmp input_tail
+.section .clear,"ax"
+    jmp reset_inputs
+.section .coop,"ax"
+reset_inputs:
+    xor edi, edi
+    mov esi, 3
+    xor edx, edx
+    xor ecx, ecx
+    call SetPlayer
+    xor edi, edi
+    mov esi, 2
+    xor edx, edx
+    xor ecx, ecx
+    call SetPlayer
+    xor edi, edi
+    mov esi, 1
+    xor edx, edx
+    xor ecx, ecx
+    pop rbp
+    jmp SetPlayer
+.section .loadout,"ax"
+.section .count,"ax"
+    # Use the shared PlayerLoadouts instance when checking the charm.
+    mov rdx, [rax + 0x10]
+    test rdx, rdx
+    je spawn_null
+    cmp dword ptr [rdx + 0x1c], 0x5aba36f6
+    jne charm_done
+    mov rax, [rax + 0x18]
+    jmp charm_two
+.global choose_count
+choose_count:
+    mov r12d, 2
+    cmp dword ptr [r15 + 0x6c], 1
+    ja .Lalloc
+    mov eax, [r15 + 0x68]
+    and eax, -3
+    jne .Lalloc
+    cmp byte ptr [r15 + 0x70], 0
+    je .Lalloc
+.LtestPad:
+    mov esi, r12d
+    call pad_count
+    test eax, eax
+    jle .Lalloc
+    inc r12d
+    cmp r12d, 4
+    jb .LtestPad
+.Lalloc:
+    mov rbx, [rip + PlayerArrayType]
+    jmp alloc_start
+.section .spawn,"ax"
+    # P1 has initialized the player class. RBX holds Level.players.
+    mov edx, [r15 + 0x6c]
+    cmp edx, 1
+    jne .Lnormal
+    # Use level coordinates for the two remaining corners.
+    mov eax, [r15+0x104]
+    mov [rbp-0x50], eax
+    mov eax, [r15+0xfc]
+    mov [rbp-0x4c], eax
+    mov eax, [r15+0xf8]
+    mov [rbp-0x48], eax
+    mov eax, [r15+0x108]
+    mov [rbp-0x44], eax
+    lea r13, [rbp-0x60]
+    movsd xmm0, qword ptr [r15 + 0x104]
+    jmp .Lp2
+.Lnormal:
+    mov r13, [r15 + 0x80]
+    test r13, r13
+    je spawn_null
+    movsd xmm0, qword ptr [r13 + 0x18]
+.Lp2:
+    xor edi, edi
+    push 1
+    pop rsi
+    xor ecx, ecx
+    call CreatePlayer
+    mov [rbx + 0x28], rax
+    cmp dword ptr [rbx + 0x18], 3
+    jb .Lreturn
+    test rax, rax
+    je .Lreturn
+    test r14, r14
+    je .Lreturn
+    call add_third
+    call add_four
+.Lreturn:
+    jmp spawn_end
+# Both initial and mid-level joins use a 0x50-byte stack frame.
+# The slot at [rbp - 0x38] saves the actor name.
+.section .coop,"ax"
+add_third:
+    push r12
+    mov r12, rax
+    mov rax, [r15 + 0xd8]
+    mov byte ptr [rax + 0x22], 1
+    # Awake removes objects named PlayerTwo. Save and restore the name.
+    mov rdi, r12
+    xor esi, esi
+    call ReadName
+    test rax, rax
+    jne .Lname1
+    pop r12
+    ret
+.Lname1:
+    mov [rbp - 0x38], rax
+    mov rdi, r14
+    xor esi, esi
+    call ReadName
+    test rax, rax
+    jne .Lname2
+    pop r12
+    ret
+.Lname2:
+    mov rdi, r12
+    mov rsi, rax
+    xor edx, edx
+    call WriteName
+    movq xmm0, qword ptr [r13 + 0x10]
+    cmp dword ptr [r15+0x6c], 1
+    je .Lcreate3
+    movq xmm1, qword ptr [r13 + 0x18]
+    addps xmm0, xmm1
+    mov eax, 0x3f000000
+    movd xmm1, eax
+    shufps xmm1, xmm1, 0
+    mulps xmm0, xmm1
+.Lcreate3:
+    xor edi, edi
+    push 2
+    pop rsi
+    mov edx, [r15+0x6c]
+    xor ecx, ecx
+    call CreatePlayer
+    mov [rbx + 0x30], rax
+    mov rdi, r12
+    mov rsi, [rbp - 0x38]
+    xor edx, edx
+    call WriteName
+    mov rdi, [rbx + 0x30]
+    test rdi, rdi
+    je .Lend
+    cmp dword ptr [r15+0x6c], 1
+    je .Lend
+    xor esi, esi
+    call AnimationIfMugman
+    test rax, rax
+    je .Lend
+    mov rdi, [rax + 0x168]
+    test rdi, rdi
+    je .Lend
+    movabs rax, 0x3f8000003ecccccd
+    movq xmm0, rax
+    movabs rax, 0x3f8000003f400000
+    movq xmm1, rax
+    xor esi, esi
+    call Tint
+.Lend:
+    pop r12
+    ret
+
+
+# The original method checked multiplayer, created P2 and chose the charm lock.
+# Save the exact type returned by Create.
+
+# Keep both actor names because Awake looks up PlayerTwo.
+add_four:
+    cmp dword ptr [rbx + 0x18], 4
+    jne .Lexit4
+    cmp qword ptr [rbx + 0x30], 0
+    je .Lexit4
+    cmp qword ptr [rbx + 0x38], 0
+    jne .Lexit4
+    mov rax, [r15 + 0xd8]
+    test rax, rax
+    je .Lexit4
+    cmp dword ptr [rax + 0x18], 4
+    jne .Lexit4
+    mov byte ptr [rax + 0x23], 1
+    push r12
+    sub rsp, 16
+    mov rdi, [rbx + 0x28]
+    xor esi, esi
+    call ReadName
+    test rax, rax
+    je .Lpop4
+    mov [rsp], rax
+    mov rdi, [rbx + 0x30]
+    xor esi, esi
+    call ReadName
+    test rax, rax
+    je .Lpop4
+    mov [rsp+8], rax
+    mov rdi, r14
+    xor esi, esi
+    call ReadName
+    test rax, rax
+    je .Lpop4
+    mov r12, rax
+    mov rdi, [rbx + 0x28]
+    mov rsi, r12
+    xor edx, edx
+    call WriteName
+    mov rdi, [rbx + 0x30]
+    mov rsi, r12
+    xor edx, edx
+    call WriteName
+    movq xmm0, [r13+0x18]
+    cmp dword ptr [r15+0x6c], 1
+    je .Lcreate4
+    movq xmm0, [r13+0x10]
+    movq xmm1, [r13+0x18]
+    addps xmm1, xmm0
+    addps xmm0, xmm0
+    addps xmm0, xmm1
+    mov eax, 0x3e800000
+    movd xmm1, eax
+    shufps xmm1, xmm1, 0
+    mulps xmm0, xmm1
+.Lcreate4:
+    xor edi, edi
+    mov esi, 3
+    mov edx, [r15+0x6c]
+    xor ecx, ecx
+    call CreatePlayer
+    mov [rbx + 0x38], rax
+    mov rdi, [rbx + 0x28]
+    mov rsi, [rsp]
+    xor edx, edx
+    call WriteName
+    mov rdi, [rbx + 0x30]
+    mov rsi, [rsp+8]
+    xor edx, edx
+    call WriteName
+    mov rdi, [rbx+0x38]
+    test rdi, rdi
+    je .Lpop4
+    cmp dword ptr [r15+0x6c], 1
+    je .Lpop4
+    mov rcx, [r15 + 0xd8]
+    cmp byte ptr [rcx + 0x23], 0
+    je .Lpop4
+    xor esi, esi
+    call Animation
+    test rax, rax
+    je .Lpop4
+    mov rdi, [rax + 0x168]
+    test rdi, rdi
+    je .Lpop4
+    movabs rax, 0x3f8000003ecccccd
+    movq xmm0, rax
+    movabs rax, 0x3f8000003f400000
+    movq xmm1, rax
+    xor esi, esi
+    call Tint
+.Lpop4:
+    add rsp, 16
+    pop r12
+.Lexit4:
+    ret
+.section .lateb,"ax"
+late_second:
+    # Use the current P1 position for both center points, as in a native join.
+    # This prevents a respawn at the start of the level.
+    movq [rbp - 0x50], xmm0
+    movq [rbp - 0x48], xmm0
+    mov r14, [r13 + 0x28]
+    mov rdi, r14
+    call join_actor
+    jmp join_extras
+.section .coop,"ax"
+join_extras:
+    cmp dword ptr [r13 + 0x18], 3
+    jb .Ldone
+    cmp qword ptr [r13 + 0x30], 0
+    jne .Ldone
+    mov rax, [rbx + 0xd8]
+    test rax, rax
+    je .Ldone
+    cmp dword ptr [rax + 0x18], 3
+    jb .Ldone
+    mov esi, 2
+    call pad_count
+    test eax, eax
+    jle .Ldone
+    mov r15, rbx
+    mov rbx, r13
+    mov rax, r14
+    mov r14, [rbx + 0x20]
+    test r14, r14
+    je .Ldone
+    lea r13, [rbp - 0x60]
+    call add_third
+    mov rdi, [rbx + 0x30]
+    test rdi, rdi
+    je .Ldone
+    movq xmm0, [rbp - 0x50]
+    call join_actor
+    cmp dword ptr [rbx + 0x18], 4
+    jne .LlateHUD
+    mov esi, 3
+    call pad_count
+    test eax, eax
+    jle .LlateHUD
+    call add_four
+    mov rdi, [rbx+0x38]
+    test rdi, rdi
+    je .LlateHUD
+    movq xmm0, [rbp-0x50]
+    call join_actor
+.LlateHUD:
+    mov rdi, [r15 + 0xa8]
+    call hud_three
+.Ldone:
+    jmp late_end
+join_actor:
+    mov rcx, [rdi]
+    mov rsi, [rcx + 0x2b8]
+    jmp [rcx + 0x2b0]
+
+# Remove the extra player after P2 leaves, even if the extra player is dead.
+# Reading P2 has already initialized the classes and metadata.
+
+.section .retire,"ax"
+    mov rbx, [r14 + 0xb0]
+    test rbx, rbx
+    je .Lold
+    mov esi, 3
+    call retire_one
+    mov esi, 2
+    call retire_one
+.Lold:
+    mov rdi, [rip + ManagerType]
+.section .coop,"ax"
+retire_one:
+    cmp [rbx + 0x18], esi
+    jbe .LskipRetire
+    mov rdi, [rbx+rsi*8+0x20]
+    test rdi, rdi
+    je .LskipRetire
+    mov qword ptr [rbx+rsi*8+0x20], 0
+    push rsi
+    cmp qword ptr [rdi+0x10], 0
+    je .Lclear
+    mov rax, [rdi]
+    mov rdx, [rax+0x298]
+    call [rax+0x290]
+.Lclear:
+    pop rsi
+    xor edi, edi
+    xor edx, edx
+    xor ecx, ecx
+    jmp SetPlayer
+.LskipRetire:
+    ret
+extra_intro:
+    push rbx
+    cmp dword ptr [rbx+0x18], 3
+    jb .LintroEnd
+    mov rdi, [rbx+0x30]
+    test rdi, rdi
+    je .Lintro4
+    mov rax, [rdi]
+    mov rsi, [rax+0x238]
+    call [rax+0x230]
+.Lintro4:
+    cmp dword ptr [rbx+0x18], 4
+    jb .LintroEnd
+    mov rdi, [rbx+0x38]
+    test rdi, rdi
+    je .LintroEnd
+    mov rax, [rdi]
+    mov rsi, [rax+0x238]
+    call [rax+0x230]
+.LintroEnd:
+    pop rbx
+    ret
+.section .battle,"ax"
+    mov rbx, [r14 + 0x28]
+    mov rbx, [rbx + 0xb0]
+    mov rdi, [rbx + 0x28]
+    test rdi, rdi
+    je .Lendbattle
+    mov rax, [rdi]
+    mov rsi, [rax + 0x238]
+    call [rax + 0x230]
+    call extra_intro
+.Lendbattle:
+.section .advance,"ax"
+    mov rbx, [r14 + 0x20]
+    mov rbx, [rbx + 0xb0]
+    mov rdi, [rbx + 0x28]
+    test rdi, rdi
+    je .Lendadvance
+    mov rax, [rdi]
+    mov rsi, [rax + 0x238]
+    call [rax + 0x230]
+    call extra_intro
+.Lendadvance:
+.section .pit,"ax"
+    mov esi, 2
+    call test_pit
+    mov esi, 3
+    call test_pit
+    mov rdi, [rip + ManagerType]
+.section .coop,"ax"
+test_pit:
+    push rbx
+    xor edi, edi
+    xor edx, edx
+    call GetPlayer
+    test rax, rax
+    je .LpitEnd
+    cmp qword ptr [rax + 0x10], 0
+    je .LpitEnd
+    mov rsi, rax
+    mov rdi, r14
+    xor edx, edx
+    call PitCheck
+.LpitEnd:
+    pop rbx
+    ret
+multi:
+    push rbx
+    mov ebx, 2
+.LtestExtra:
+    xor edi, edi
+    mov esi, ebx
+    xor edx, edx
+    call PlayerAlive
+    test al, al
+    jne .LmultiBack
+    inc ebx
+    cmp ebx, 4
+    jb .LtestExtra
+    xor edi, edi
+    xor esi, esi
+    call PlayerCount
+    cmp eax, 1
+    setg al
+.LmultiBack:
+    pop rbx
+    ret
+.macro center kind, field, info
+.section .\kind,"ax"
+    # Keep the original single-player jump to +0x7c.
+    call multi
+    test al, al
+    jne .Lmulti\@
+    .org 0x28, 0x90
+    # Single player uses the same GetFirst and virtual call.
+    xor edi, edi
+    xor esi, esi
+    call GetFirst
+    test rax, rax
+    je .Lzero\@
+    mov rdi, rax
+    mov rcx, [rax]
+    mov rsi, [rcx + \info]
+    call [rcx + \field]
+    jmp .Ldone\@
+.Lzero\@:
+    xorps xmm0, xmm0
+    jmp .Ldone\@
+.Lmulti\@:
+    xorps xmm0, xmm0
+    movaps [rbp - 0x10], xmm0
+    mov dword ptr [rbp - 0x14], 0
+    mov dword ptr [rbp - 0x18], 0
+.Lloop\@:
+    xor edi, edi
+    mov esi, [rbp - 0x14]
+    xor edx, edx
+    call PlayerAlive
+    test al, al
+    je .Lnext\@
+    xor edi, edi
+    mov esi, [rbp - 0x14]
+    xor edx, edx
+    call GetPlayer
+    test rax, rax
+    je .Lnext\@
+    mov rdi, rax
+    mov rcx, [rax]
+    .if \field == 0x210
+    cmp dword ptr [rbp - 0x14], 0
+    jne .Lother\@
+    mov rsi, [rcx + 0x208]
+    call [rcx + 0x200]
+    jmp .Ladd\@
+.Lother\@:
+    .endif
+    mov rsi, [rcx + \info]
+    call [rcx + \field]
+.Ladd\@:
+    addps xmm0, [rbp - 0x10]
+    movaps [rbp - 0x10], xmm0
+    inc dword ptr [rbp - 0x18]
+.Lnext\@:
+    inc dword ptr [rbp - 0x14]
+    cmp dword ptr [rbp - 0x14], 4
+    jl .Lloop\@
+    cmp dword ptr [rbp - 0x18], 0
+    je .Lzero\@
+    cvtsi2ss xmm1, dword ptr [rbp - 0x18]
+    shufps xmm1, xmm1, 0
+    movaps xmm0, [rbp - 0x10]
+    divps xmm0, xmm1
+.Ldone\@:
+    .if \field == 0x210
+    jmp focus_end
+    .else
+    jmp center_end
+    .endif
+.endm
+center focus, 0x210, 0x218
+center centerxy, 0x200, 0x208
+
+# Limit stats and pause queries to live level objects with ID 2 or 3.
+# Skip the map and scene transitions.
+.section .coop,"ax"
+find_extra:
+    mov rax, [rip + LevelType]
+    test rax, rax
+    je .Lmissing
+    mov rax, [rax + 0xa0]
+    test rax, rax
+    je .Lmissing
+    mov rax, [rax]
+    test rax, rax
+    je .Lmissing
+    cmp qword ptr [rax + 0x10], 0
+    je .Lmissing
+    mov rax, [rax + 0xb0]
+    test rax, rax
+    je .Lmissing
+    cmp [rax + 0x18], esi
+    jbe .Lmissing
+    mov rax, [rax + rsi*8 + 0x20]
+    test rax, rax
+    je .Lmissing
+    cmp qword ptr [rax + 0x10], 0
+    je .Lmissing
+    cmp [rax + 0x80], esi
+    jne .Lmissing
+    ret
+.Lmissing:
+    xor eax, eax
+    ret
+
+.section .key,"ax"
+    jmp check_pause
+.section .coop,"ax"
+check_pause:
+    # Check P1 and P2 first. For P3 and P4, accept only
+    # pause interface actions 8 and 15.
+    push rbx
+    mov ebx, esi
+    call UsualButton
+    test al, al
+    jne .Lback
+    cmp ebx, 8
+    je .Ltry
+    cmp ebx, 15
+    jne .Lno
+.Ltry:
+    xor edi, edi
+    xor esi, esi
+    call Interrupting
+    test al, al
+    jne .Lno
+    mov esi, 2
+    call try_pause
+    test al, al
+    jne .Lback
+    mov esi, 3
+    call try_pause
+    jmp .Lback
+.Lno:
+    xor eax, eax
+.Lback:
+    pop rbx
+    ret
+try_pause:
+    push rsi
+    call find_extra
+    test rax, rax
+    je .Lignore
+    mov rdi, rax
+    xor esi, esi
+    call IsDead
+    test al, al
+    jne .Lignore
+    xor edi, edi
+    mov esi, [rsp]
+    xor edx, edx
+    call GetPlayerInput
+    test rax, rax
+    je .Lignore
+    mov rdi, rax
+    mov esi, ebx
+    xor edx, edx
+    pop rcx
+    jmp Pressed
+.Lignore:
+    xor eax, eax
+    pop rcx
+    ret
+
+# Helpers for controller input, respawns and slot selection.
+.section .survive,"ax"
+.Lstarting:
+.set .Lsurvived, .Lstarting + 0x55
+.set .Lnull, .Lstarting + 0x84
+    mov rax, [rdi + 0xa0]
+    cmp byte ptr [rax + 8], 0
+    je .Llose
+    mov rax, [rbx + 0xb0]
+    test rax, rax
+    je .Lnull
+    mov ecx, [rax + 0x18]
+.Lalive:
+    dec ecx
+    js .Llose
+    mov [rbp - 0xc], ecx
+    mov rdi, [rax + rcx*8 + 0x20]
+    test rdi, rdi
+    je .Lnext
+    cmp qword ptr [rdi + 0x10], 0
+    je .Lnext
+    xor esi, esi
+    call IsDead
+    test al, al
+    je .Lsurvived
+.Lnext:
+    mov ecx, [rbp - 0xc]
+    mov rax, [rbx + 0xb0]
+    jmp .Lalive
+.Llose:
+
+.section .choose,"ax"
+    jmp choose_count
+
+.section .capacity1,"ax"
+    mov esi, r12d
+
+.section .capacity2,"ax"
+    mov esi, r12d
+
+.section .mapthird,"ax"
+    xor edi, edi
+    mov esi, ebx
+    xor edx, edx
+    call GetPlayerInput
+    mov [r14 + 0x60], rax
+    cmp ebx, 2
+    jb .Lready
+    test rax, rax
+    je .Lready
+    mov rbx, rax
+    mov rdi, rax
+    mov esi, 1
+    xor edx, edx
+    call Playing
+    mov rbx, [rbx + 0x38]
+    test rbx, rbx
+    je .Lready
+    mov rbx, [rbx + 0x30]
+    test rbx, rbx
+    je .Lready
+    mov rdi, rbx
+    mov esi, 2
+    xor edx, edx
+    call DefaultJoysticks
+    mov rdi, rbx
+    mov esi, 1
+    mov edx, 2
+    xor ecx, ecx
+    call EnableJoysticks
+.Lready:
+    pop rbx
+    pop r14
+    pop rbp
+    ret
+
+# DEBUG_RewiredPrinter marks a physical button press with an asterisk.
+.macro putchar n
+    mov rdi, r12
+    mov esi, \n
+    xor edx, edx
+    call AddChar
+.endm
+.macro putnum
+    mov rdi, r12
+    xor edx, edx
+    call AddNumber
+.endm
+
+.section .padstate,"ax"
+    mov rdi, rbx
+    xor esi, esi
+    call RawButton
+    test al, al
+    mov esi, 45
+    je .LnoButton
+    mov esi, 42
+.LnoButton:
+    mov rdi, r12
+    xor edx, edx
+    call AddChar
+    putchar 32
+    mov rdi, r12
+    mov rsi, [rbx + 0x20]
+    xor edx, edx
+    call AddText
+    putchar 35
+    mov esi, [rbx + 0x10]
+    putnum
+    putchar 10
+    jmp padEnd
+
+# Check the actions mapped to each player. ReInput is available
+# once OnGUI has enumerated the players.
+.section .latea,"ax"
+    test rax, rax
+    je late_null
+    mov [r13 + 0x28], rax
+    mov rdi, [r13 + 0x20]
+    test rdi, rdi
+    je late_null
+    mov rax, [rdi]
+    mov rsi, [rax + 0x208]
+    call [rax + 0x200]
+    jmp late_second
+
+
+.section .box,"ax"
+    jmp move_box
+
+.section .ex,"ax"
+move_box:
+    xor edi, edi
+    call ScreenHeight
+    shr eax, 3
+    pxor xmm0, xmm0
+    cvtsi2ss xmm0, eax
+    pslldq xmm0, 4
+    movups xmm1, [rip + BoxSize]
+    mov rsi, rbx
+    jmp print_box
+
+.section .fallback,"ax"
+
+    mov rax, [r15 + 0xd8]
+    cmp byte ptr [rax + 0x22], 0
+    jne Animation
+    xor eax, eax
+    ret
