@@ -107,8 +107,14 @@ def service(uc,pc,size,label):
     if label=='MaterialFloat':
         events.append(('material',a,r('xmm0') & 0xffffffff))
         return finish()
+    if label=='UsualButton':return finish(any((i,b) in edges for i in (0,1)))
+    if label=='Released':return finish((pads.index(a),b) in released)
     if label=='NativeNear':
         return finish(b in native_near)
+    if label=='CreateDialogue':
+        assert c in pads[:2]
+        put(B+0x70,c)
+        return finish(B)
     if label=='CurrentMap':return finish(D)
     if label=='NewMapInit':return finish(D+0xa00)
     if label=='GetTransform':return finish(a)
@@ -199,7 +205,8 @@ def service(uc,pc,size,label):
     raise AssertionError(label)
 symbols.update(Position=pos,Leave=leave,Join=join)
 points={}
-for label in ('NativeNear','ActivateHeart','GhostContact','PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
+released=set()
+for label in ('CreateDialogue','Released','UsualButton','NativeNear','ActivateHeart','GhostContact','PrivateMaterial','MaterialFloat','SetSelection','OriginalKey','OwnsController','RandomInt','CurrentMap','NewMapInit','GetTransform','GetPosition','CreateMapPlayer','FindMapControllers','MapLeave','ShopRestore','ShopText','CurrentSlot','ReadSlot','TextFromBytes','SuperUnlocked','IsUnlocked','IsPaused','Interrupting','GetPlayerInput','JoystickCount','MappedButton','Pressed','IsDead','ReadName','WriteName','Position','CreatePlayer','Join','hud_for','Leave','SetPlayer','Playing','DefaultJoysticks','EnableJoysticks'):
     pc=symbols[label]
     m.hook_add(UC_HOOK_CODE,service,user_data=label,begin=pc,end=pc)
 def tick(*down):
@@ -696,3 +703,57 @@ for rescuer in (2,3):
         sequences+=1
 points.clear()
 print('PASS',sequences,'rescue orders including P1 first, middle and last')
+
+cases=0
+for i,button,method in itertools.product((2,3),(13,14,16,18,19,20),('dialogue_press','popup_press')):
+    check_map_setup()
+    put(D+0x10,1)
+    put(D+0x88,4,4)
+    put(players[0]+0x92,1<<i,1)
+    released=set()
+    edges={(i,button)}
+    assert invoke(method,rdi=pads[0],rsi=button)
+    assert not invoke(method,rdi=pads[0],rsi=8)
+    edges.clear()
+    assert not invoke(method,rdi=pads[0],rsi=button)
+    released={(i,13)}
+    assert invoke('dialogue_release',rdi=pads[0],rsi=13)
+    released.clear()
+    edges={(i,button)}
+    blocked=True
+    assert not invoke(method,rdi=pads[0],rsi=button)
+    blocked=False
+    for field in (0x6e,0x6f,0x92):
+        original=get(players[0]+field,1)
+        put(players[0]+field,0,1)
+        assert not invoke(method,rdi=pads[0],rsi=button)
+        put(players[0]+field,original,1)
+    put(D+0x10,0)
+    assert not invoke(method,rdi=pads[0],rsi=button)
+    edges={(0,button)}
+    assert invoke(method,rdi=pads[0],rsi=button)
+    cases+=1
+print('PASS',cases,'map modal inputs, blocked controls, button release, choices and native priority')
+
+for i in (2,3):
+    check_map_setup()
+    points[players[i]]=(-120,148)
+    points[players[5-i]]=(0,0)
+    put(symbols['MapSearch'],T)
+    put(D+0xb18,4)
+    for j in range(4):
+        put(D+0xb20+8*j,players[j])
+        put(players[j]+0x70,pads[j])
+        put(pads[j]+0x10,1)
+        put(pads[j]+0x58,j,4)
+    cache_point(i)
+    initial=bytes(m.mem_read(A,0x40))
+    assert invoke('spawn_prompt',rbx=H,r14=pads[0])==B and get(B+0x70)==pads[i]
+    assert invoke('spawn_prompt',rbx=H,r14=pads[1])==B and get(B+0x70)==pads[1]
+    native_near={0}
+    assert invoke('spawn_prompt',rbx=H,r14=pads[0])==B and get(B+0x70)==pads[0]
+    native_near.clear()
+    put(symbols['MapSearch'],0)
+    assert invoke('spawn_prompt',rbx=H,r14=pads[0])==B and get(B+0x70)==pads[0]
+    assert bytes(m.mem_read(A,0x40))==initial
+print('PASS prompt position for P3 and P4, native ownership, overlap and missing scene lookup')

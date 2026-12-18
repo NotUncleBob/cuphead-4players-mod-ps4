@@ -201,6 +201,7 @@ SECTIONS {
   .firstnear 0x25c908 : { *(.firstnear) }
   .againnear 0x25c926 : { *(.againnear) }
   .prompttarget 0x25d72f : { *(.prompttarget) }
+  .popup_press0 0x261577 : { *(.popup_press0) }
   .key 0x26b3ec : { *(.key) }
   .shopkeys 0x2885a3 : { *(.shopkeys) }
   .coop 0x2b9810 : { *(.coop) }
@@ -217,6 +218,18 @@ SECTIONS {
   .dialogue_press4 0x3151f1 : { *(.dialogue_press4) }
   .dialogue_press5 0x315771 : { *(.dialogue_press5) }
   .maptick 0x335708 : { *(.maptick) }
+  .popup_press1 0x362503 : { *(.popup_press1) }
+  .popup_press2 0x36253f : { *(.popup_press2) }
+  .popup_press3 0x3625b1 : { *(.popup_press3) }
+  .popup_press4 0x3625ed : { *(.popup_press4) }
+  .popup_press5 0x364f63 : { *(.popup_press5) }
+  .popup_press6 0x364f9f : { *(.popup_press6) }
+  .popup_press7 0x365011 : { *(.popup_press7) }
+  .popup_press8 0x36504d : { *(.popup_press8) }
+  .popup_press9 0x36ae61 : { *(.popup_press9) }
+  .popup_press10 0x36aea0 : { *(.popup_press10) }
+  .popup_press11 0x36aedf : { *(.popup_press11) }
+  .popup_press12 0x36af1b : { *(.popup_press12) }
   .dialogue_press6 0x37dfd3 : { *(.dialogue_press6) }
   .dialogue_release0 0x5b9ad8 : { *(.dialogue_release0) }
   .dialogue_press0 0x5b9b61 : { *(.dialogue_press0) }

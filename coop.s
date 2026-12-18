@@ -3547,6 +3547,32 @@ near_partners:
     ret
 
 
+.section .popup_press0,"ax"
+    call popup_press
+.section .popup_press1,"ax"
+    call popup_press
+.section .popup_press2,"ax"
+    call popup_press
+.section .popup_press3,"ax"
+    call popup_press
+.section .popup_press4,"ax"
+    call popup_press
+.section .popup_press5,"ax"
+    call popup_press
+.section .popup_press6,"ax"
+    call popup_press
+.section .popup_press7,"ax"
+    call popup_press
+.section .popup_press8,"ax"
+    call popup_press
+.section .popup_press9,"ax"
+    call popup_press
+.section .popup_press10,"ax"
+    call popup_press
+.section .popup_press11,"ax"
+    call popup_press
+.section .popup_press12,"ax"
+    call popup_press
 .section .dialogue_press0,"ax"
     call dialogue_press
 .section .dialogue_press1,"ax"
