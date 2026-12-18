@@ -4211,6 +4211,8 @@ ground_position:
 .LgroundStatic:
     cmp r9d, 2
     je .LgroundPair
+    cmp r10, qword ptr [rip+.LhiveRear]
+    je .LhiveStart
     # Start at the rear point and advance one full native stride per rank.
     # Identify short or stepped platforms by their unique EU start points.
     subss xmm2, xmm3
@@ -4281,6 +4283,29 @@ ground_position:
 .LdeckOffset:
     mulss xmm4, xmm2
     subss xmm0, xmm4
+    ret
+
+# Keep the native pair away from the queen during the opening. The
+# third rider uses the next upper ledge. The fourth uses the level's
+# alternate Chalice entry above the repeated lower-left ledge.
+.LhiveStart:
+    mov eax, r9d
+    dec eax
+    sub eax, r8d
+    movq xmm0, xmm2
+    test eax, eax
+    jz .LgroundReturn
+    movq xmm0, xmm3
+    cmp eax, 1
+    je .LgroundReturn
+    cmp eax, 3
+    je .LhiveLower
+    subss xmm2, xmm3
+    addss xmm0, xmm2
+    addss xmm0, xmm2
+    ret
+.LhiveLower:
+    movq xmm0, qword ptr [rip+.LhiveChalice]
     ret
 
 .LtrainRear:    .float -450, -250
