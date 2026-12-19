@@ -133,8 +133,10 @@ public static class GroundCuphead104 {
         foreach(var x in files) Add(root,x.Key,x.Value,module);
         {
             Check(!File.Exists(output),"Existing file");
+            // Match the UTC creation time of the console-tested v1.04.1 package on every host.
+            var releaseTime = new DateTime(2026, 12, 18, 23, 1, 20, DateTimeKind.Utc);
             var props=TestHelper.MakeProperties(ContentId:Id,VolumeType:VolumeType.pkg_ps4_patch,
-                        RootDir:root,CreationDate:DateTime.UtcNow,TimeStamp:DateTime.UtcNow);
+                        RootDir:root,CreationDate:releaseTime,TimeStamp:releaseTime);
             props.BasePackage=original;
             new PkgBuilder(props).Write(output,msg=>Console.WriteLine(msg));
         }
