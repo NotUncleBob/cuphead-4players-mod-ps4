@@ -2,7 +2,7 @@
 
 **v1.04.1** · Local co-op for up to four controllers · European PS4 edition `CUSA20469` · 01.04 + The Delicious Last Course
 
-[Gallery](#gallery) · [Controls](#controls) · [Verified play](#verified-play) · [Build on Windows](#build-on-windows) · [Input hashes](#required-backups) · [Español](#español) · [Roadmap](#roadmap)
+[Gallery](#gallery) · [Controls](#controls) · [Verified play](#verified-play) · [Build on Windows](#build-on-windows) · [Build on Linux](#build-on-linux) · [Input hashes](#required-backups) · [Español](#español) · [Roadmap](#roadmap)
 
 Choose Cuphead or Mugman as the lead player. A third or fourth player can join on the map or during a mission, even when the second slot is empty. Ms. Chalice and Golden Ms. Chalice have separate controls, health bars, cards and pause portraits. In flight, look for the yellow and green planes.
 
@@ -91,9 +91,86 @@ pwsh -NoProfile -File .\build.ps1 `
 
 If you use a virtual environment, pass its full `python.exe` path with `-Python`. Always start a fresh `pwsh` process. The build reads the inputs locally, checks their hashes, assembles the mod, builds the player data, pause UI and private P4 flight sheet, then validates and rereads the result. It removes its temporary build directory. It does not contact your console.
 
-### Verify your result
+## Build on Linux
 
-The verified build reported **35 checks passed**, **227 files read back** and **225 Media files**. All 227 internal files matched the console-tested build by name and SHA-256. The tested output was 505,413,632 bytes. Package creation timestamps can change the outer hash. Compare the hashes printed for the modified files below.
+Verified on **Nobara 44, x86-64** with Bash, PowerShell 7.7.0 for Linux, Python 3.14.10, Pillow 13.0.0, Node.js 22.22.3 and LLVM 23.1.4. Use the same `build.ps1` as on Windows. PowerShell compiles the pinned C# dependency locally.
+
+Start with the [v1.04.1 source ZIP](https://github.com/NotUncleBob/cuphead-4players-mod-ps4/releases/tag/v1.04.1). Extract it and open Bash in the directory containing `build.ps1`. Have Python 3.11+ with `venv`, Node.js 22, Git, curl, tar, xz, binutils, coreutils and ICU installed. Keep several GB free for temporary files and the output. The following steps use a new private directory for the toolchain. Run all three blocks in the **same Bash session**.
+
+### 1. Prepare the tools
+
+The commands below use the [PowerShell package for Linux](https://learn.microsoft.com/en-us/powershell/scripting/install/install-ubuntu) and the [LLVM 23.1.4 Linux archive](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261020). They unpack both locally without root access. The compiler version matters. LLVM 18 produced a different module in testing.
+
+```bash
+set -euo pipefail
+test -f ./build.ps1
+node --version
+python3 --version
+tools=$(mktemp -d "$HOME/cuphead-tools.XXXXXXXX")
+printf 'Tool directory: %s\n' "$tools"
+mkdir "$tools/pwsh" "$tools/llvm"
+python3 -m venv "$tools/venv"
+"$tools/venv/bin/python" -m pip install --only-binary=:all: Pillow==13.0.0
+
+curl -fL https://packages.microsoft.com/ubuntu/24.04/prod/pool/main/p/powershell/powershell_7.7.0-1.deb_amd64.deb \
+  -o "$tools/powershell.deb"
+echo "becb565095ba0569e1b6d18055ce1114a426523145e6e5ac856928f6b9b013c4  $tools/powershell.deb" | sha256sum -c -
+ar p "$tools/powershell.deb" data.tar.xz | \
+  tar -xJf - --strip-components=5 -C "$tools/pwsh" ./opt/microsoft/powershell/7
+
+curl -fL https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/llvm-mingw-20261020-ucrt-ubuntu-22.04-x86_64.tar.xz \
+  -o "$tools/llvm.tar.xz"
+echo "55064b60b991a1e1e8090b8c2f84e82b22cfe5903d12c159d65064cf5e8ae335  $tools/llvm.tar.xz" | sha256sum -c -
+tar -xf "$tools/llvm.tar.xz" --strip-components=1 -C "$tools/llvm"
+export PATH="$tools/pwsh:$tools/llvm/bin:$tools/venv/bin:$PATH"
+pwsh --version
+clang --version
+ld.lld --version
+```
+
+### 2. Get the pinned library and check your backups
+
+Use the three [matching EU backups](#required-backups). Change the three paths below to the locations of your own files. Keep the case of each filename.
+
+```bash
+revision=223b1a2a6640bd7385c6ee264e401b94972da7b8
+git init -q "$tools/LibOrbisPkg"
+git -C "$tools/LibOrbisPkg" fetch --depth=1 https://github.com/thamrx/LibOrbisPkg.git "$revision"
+git -C "$tools/LibOrbisPkg" checkout --detach FETCH_HEAD
+test "$(git -C "$tools/LibOrbisPkg" rev-parse HEAD)" = "$revision"
+
+base="$HOME/Cuphead/base.pkg"
+update="$HOME/Cuphead/update.pkg"
+dlc="$HOME/Cuphead/dlc.pkg"
+sha256sum "$base" "$update" "$dlc"
+```
+
+### 3. Build and verify
+
+Choose an unused output path. The script checks all three input hashes before building. A successful run reports `Results: Ok 35` and `Recovered files 227; game files 225`. The last command should report a matching checksum for the complete package (`OK` in English, `La suma coincide` in Spanish).
+
+```bash
+output="$HOME/Cuphead/1.04.1.pkg"
+pwsh -NoLogo -NoProfile -File ./build.ps1 \
+  -Base "$base" -Update "$update" -Dlc "$dlc" \
+  -LibOrbisPkg "$tools/LibOrbisPkg" \
+  -Python "$tools/venv/bin/python" -Output "$output"
+echo "17651b7e8ef29d28eca5efe6b237e6cf5e9e383162605596e6b8c7e90cf8b73d  $output" | sha256sum -c -
+```
+
+The tool directory printed in step 1 can be reused. If you open another shell, set `tools` to that path, restore the `PATH` line and set the three input paths again. The script removes its own temporary build directory.
+
+## Verify your result
+
+The verified build reported **35 checks passed**, **227 files read back** and **225 Media files**. All 227 internal files matched the console-tested build by name and SHA-256. The build uses the UTC timestamp of the tested release so the package can be reproduced. The Windows and Linux builds matched the console-tested file byte for byte.
+
+| Output | Expected value |
+| --- | --- |
+| Size | 505,413,632 bytes |
+| Package SHA-256 | `17651b7e8ef29d28eca5efe6b237e6cf5e9e383162605596e6b8c7e90cf8b73d` |
+| SHA-256 of the 256-byte header signature | `9151100b9f846594c843ad663a00c75b864e2a6d3310e7a34e182281bfc16d3a` |
+
+On Windows, run `Get-FileHash -Algorithm SHA256 -LiteralPath 'D:\Cuphead\1.04.1.pkg'` with your output path. On Linux, use `sha256sum "$output"`. If your package differs, compare the hashes of the modified files below.
 
 | File in Media | SHA-256 |
 | --- | --- |
@@ -133,7 +210,7 @@ python -B check_roster.py build/coop.elf
 **Cooperativo local para cuatro mandos en la edición europea de PS4.** Si ya descargaste la primera 1.04.1, vuelve a descargar las fuentes en otra carpeta. Se reemplazaron la etiqueta y el historial. El módulo actualizado empieza por `d046bb9f`. El anterior empezaba por `9023d7a7`.
 
 1. Comprueba los [tres hashes de entrada](#required-backups) de tus copias de CUSA20469. Necesitas la base 01.00, el update completo 01.04 y el DLC. Puedes omitir la 01.01.
-2. Sigue [Build on Windows](#build-on-windows) con las versiones indicadas de PowerShell, Python, Pillow, Node, LLVM y LibOrbisPkg. Cambia las rutas del ejemplo por las tuyas. Verifica los 35 controles, la lectura de 227 archivos y los [hashes internos](#verify-your-result). El paquete generado contiene datos del juego y debe permanecer privado.
+2. Elige [Windows](#build-on-windows) o [Linux](#build-on-linux). En Linux x86-64 abre Bash en la carpeta que contiene `build.ps1` y ejecuta los tres bloques en orden, en la misma terminal. El primero prepara PowerShell, LLVM y Pillow sin permisos de administrador. El segundo fija la revisión de LibOrbisPkg. Ajusta `base`, `update`, `dlc` y `output` antes de compilar. Verifica los 35 controles, los 227 archivos y el [SHA-256 del paquete](#verify-your-result). Los archivos generados en Windows y Linux coincidieron byte por byte, incluida la firma de cabecera. El paquete contiene datos del juego y debe permanecer privado.
 3. Con el juego cerrado, guarda una copia de tus partidas y conserva los originales. Coloca el mod en `PS4/Cuphead - CUSA20469/1.04.1.pkg` en el USB. Vuelve a explorar con PS4Mount. Comprueba el archivo activo y el DLC. Seguirás viendo 01.04 como versión del juego. Para volver atrás, retira solo el mod y vuelve a explorar.
 4. Conecta los mandos con usuarios distintos. P1 elige entre Cuphead y Mugman. P2 se incorpora como siempre. P3 y P4 entran directamente con X, incluso sin P2. En misiones normales son Ms. Chalice y Ms. Chalice dorada. Sus vidas y cartas aparecen arriba. En vuelo se distinguen por los aviones amarillo y verde.
 5. Pulsa OPTIONS para pausar. Durante una misión, desde P1 pulsa izquierda para seleccionar a P3 o derecha para P4. Cuando aparezca el aviso bajo el retrato, X confirma la retirada y círculo la cancela. Si vuelven en el mismo intento, reciben 1 HP.
